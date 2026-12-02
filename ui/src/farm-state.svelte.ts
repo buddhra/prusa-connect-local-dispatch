@@ -1,5 +1,5 @@
 // The page's state: the shared queue, the fleet, the folder on screen, the
-// picked file and the plan. A class, so the page and its tests hold one
+// files the person wants copies of and their plans. A class, so the page and its tests hold one
 // object (svelte-5.md). Nothing is queued until `submit` is called.
 import {
   dispatch,
@@ -52,12 +52,36 @@ export interface FarmOptions {
   readonly now?: () => number;
 }
 
-/** Where the person is: picking a file, or reading the plan. */
+/** Where the person is: picking files, or reading the plan. */
 export type Step = 'pick' | 'preview';
+
+/** One file the person wants copies of, with the type and tag it was picked under. */
+export interface Wanted {
+  readonly file: FarmFile;
+  readonly quantity: number;
+  readonly model: string;
+  /** The tag the printers were narrowed to, or empty for every printer. */
+  readonly tag: string;
+}
+
+/** One wanted file with who would get a copy at once. */
+export interface PlannedJob extends Wanted {
+  readonly plan: Plan;
+}
+
+/** The most copies of one file a person may ask for at once. */
+export const MAX_COPIES = 999;
+
+const keyOf = (file: Pick<FarmFile, 'path' | 'size'>): string =>
+  `${file.path}:${String(file.size)}`;
 
 /** What the last submit did, for the page to say. */
 export interface Submitted {
+  /** How many jobs were added. */
+  readonly jobs: number;
+  /** The name of the first file. */
   readonly name: string;
+  /** The copies of every added job together. */
   readonly quantity: number;
   /** How many copies went to a printer at once. */
   readonly sent: number;
@@ -80,10 +104,11 @@ export class FarmState {
   path = $state(ROOT);
   tree = $state<Tree | undefined>(undefined);
   search = $state('');
-  picked = $state<FarmFile | undefined>(undefined);
-  quantity = $state(1);
+  /** The files the person wants copies of, in the order they were asked for. It outlives a change of folder. */
+  basket = $state.raw<readonly Wanted[]>([]);
+  /** The plans on screen, one for each wanted file, in the order they were asked for. */
+  plans = $state.raw<readonly PlannedJob[]>([]);
   step = $state<Step>('pick');
-  candidates = $state<Candidate[]>([]);
   /** The queue every person shares. */
   shared = $state.raw<SharedQueue>({ rev: 0, jobs: [] });
   /** The Print queue entries the last pass read, by id. */
@@ -145,9 +170,9 @@ export class FarmState {
     };
   });
 
-  /** The plan on screen: who gets a copy at once when the job is added. */
-  readonly plan = $derived<Plan>(
-    makePlan(this.candidates, this.model, this.quantity),
+  /** The copies of every wanted file together. */
+  readonly total = $derived(
+    this.basket.reduce((sum, item) => sum + item.quantity, 0),
   );
 
   /** The folders from the top of the tree to the one on screen. */
@@ -247,79 +272,149 @@ export class FarmState {
     await this.#guard(() => this.#read(true));
   }
 
-  pick(file: FarmFile): void {
-    this.picked = file;
-    this.submitted = undefined;
+  /** How many copies of a file the person wants. Zero when it was not asked for. */
+  wantedOf(file: Pick<FarmFile, 'path' | 'size'>): number {
+    const key = keyOf(file);
+
+    return this.basket.find((item) => keyOf(item.file) === key)?.quantity ?? 0;
   }
 
   /**
-   * Shows who would get a copy at once. The jobs already in the queue are
-   * served first, so the plan is what is left for this one. Nothing of the
-   * new job is queued.
+   * Sets how many copies of a file the person wants, under the printer type
+   * and the tag on screen. Zero takes the file out. Nothing is queued.
+   */
+  setWanted(file: FarmFile, quantity: number): void {
+    const copies = Number.isFinite(quantity)
+      ? Math.min(MAX_COPIES, Math.max(0, Math.floor(quantity)))
+      : 0;
+    const key = keyOf(file);
+    const item: Wanted = {
+      file,
+      quantity: copies,
+      model: this.model,
+      tag: this.tag,
+    };
+    const held = this.basket.some((other) => keyOf(other.file) === key);
+    const next = held
+      ? this.basket.map((other) => (keyOf(other.file) === key ? item : other))
+      : [...this.basket, item];
+
+    this.basket = next.filter((other) => other.quantity > 0);
+    this.submitted = undefined;
+  }
+
+  /** Adds to, or takes from, the copies wanted of a file. */
+  bump(file: FarmFile, by: number): void {
+    this.setWanted(file, this.wantedOf(file) + by);
+  }
+
+  /** Takes every file out. */
+  clear(): void {
+    this.basket = [];
+    this.plans = [];
+    this.step = 'pick';
+  }
+
+  /**
+   * Shows who would get a copy at once, file by file in the order they were
+   * asked for. The jobs already in the queue are served first, and a printer
+   * an earlier file of this plan takes is not offered to a later one. Nothing
+   * is queued.
    */
   async preview(): Promise<void> {
-    const file = this.picked;
-    if (file === undefined) {
+    const items = this.basket;
+    if (items.length === 0) {
       return;
     }
 
     await this.pass();
     await this.#guard(async () => {
       const board = await this.#queues.readBoard();
-      this.candidates = await readCandidates(
-        this.#fleet,
-        board,
-        this.inScope,
-        {
-          path: file.path,
-          size: file.size,
-          model: this.model,
-          ...(file.estimatedSeconds === undefined
-            ? {}
-            : { estimatedSeconds: file.estimatedSeconds }),
-        },
-        { reserved: reservedIn(this.shared), askAll: true, waits: this.#waits },
-      );
+      const taken = reservedIn(this.shared);
+      const plans: PlannedJob[] = [];
+
+      for (const item of items) {
+        const candidates: Candidate[] = await readCandidates(
+          this.#fleet,
+          board,
+          scopeOf(this.printers, item.tag),
+          {
+            path: item.file.path,
+            size: item.file.size,
+            model: item.model,
+            ...(item.file.estimatedSeconds === undefined
+              ? {}
+              : { estimatedSeconds: item.file.estimatedSeconds }),
+          },
+          { reserved: taken, askAll: true, waits: this.#waits },
+        );
+        const plan = makePlan(candidates, item.model, item.quantity);
+        for (const chosen of plan.chosen) {
+          taken.add(chosen.deviceId);
+        }
+
+        plans.push({ ...item, plan });
+      }
+
+      this.plans = plans;
       this.step = 'preview';
     });
   }
 
-  /** Adds the job to the end of the shared queue and runs a pass. */
+  /**
+   * Adds one job for each planned file to the end of the shared queue, in
+   * order, and runs a pass. A refused add stops there: the files before it
+   * are added, and the rest stay wanted.
+   */
   async submit(): Promise<void> {
-    const file = this.picked;
-    if (file === undefined) {
-      return;
-    }
-
-    const quantity = this.quantity;
-    const before = this.shared.rev;
+    const added: PlannedJob[] = [];
     await this.#guard(async () => {
-      this.shared = await this.#shared.addJob({
-        path: file.path,
-        name: file.name,
-        size: file.size,
-        model: this.model,
-        quantity,
-        ...(this.tag === '' ? {} : { tag: this.tag }),
-        ...(file.estimatedSeconds === undefined
-          ? {}
-          : { estimated_seconds: file.estimatedSeconds }),
-      });
+      for (const item of this.plans) {
+        const before = this.shared.rev;
+        this.shared = await this.#shared.addJob({
+          path: item.file.path,
+          name: item.file.name,
+          size: item.file.size,
+          model: item.model,
+          quantity: item.quantity,
+          ...(item.tag === '' ? {} : { tag: item.tag }),
+          ...(item.file.estimatedSeconds === undefined
+            ? {}
+            : { estimated_seconds: item.file.estimatedSeconds }),
+        });
+        // A refused add leaves the queue as it was.
+        if (this.shared.rev === before) {
+          break;
+        }
+
+        added.push(item);
+      }
     });
-    // A refused add leaves the queue as it was, and the fault says why.
-    if (this.fault !== undefined || this.shared.rev === before) {
+
+    const [first] = added;
+    if (first === undefined) {
       return;
     }
 
+    const gone = added.map((item) => keyOf(item.file));
+    this.basket = this.basket.filter(
+      (item) => !gone.includes(keyOf(item.file)),
+    );
+    // The fault of a refused add is kept for the page to show.
+    const fault = this.fault;
     const sent = await this.pass();
-    this.submitted = { name: file.name, quantity, sent };
+    this.fault = fault ?? this.fault;
+    this.submitted = {
+      jobs: added.length,
+      name: first.file.name,
+      quantity: added.reduce((sum, item) => sum + item.quantity, 0),
+      sent,
+    };
     this.step = 'pick';
-    this.picked = undefined;
-    this.candidates = [];
-    this.quantity = 1;
+    this.plans = [];
   }
 
-  /** Back from the plan to the file list, keeping the file. */
+  /** Back from the plan to the file list, keeping what is wanted. */
   back(): void {
     this.step = 'pick';
   }

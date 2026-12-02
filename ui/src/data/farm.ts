@@ -33,7 +33,7 @@ export interface Listing {
   readonly items: readonly Listed[];
   /** True while the printer is still reading the path. */
   readonly reading: boolean;
-  /** The machine's reason when the read failed, such as FILE_NOT_FOUND. */
+  /** The machine's reason when the read failed, such as FILE_NOT_FOUND or "File not found". */
   readonly fault?: string;
 }
 
@@ -274,6 +274,14 @@ export const readTree = async (
   };
 };
 
+/**
+ * Whether a refused read says the path is not there. The simulator answers
+ * FILE_NOT_FOUND and a real MK4S answers "File not found", so the reason is
+ * compared by its letters alone.
+ */
+export const saysMissing = (fault: string): boolean =>
+  fault.toUpperCase().replaceAll(/[^A-Z]/g, '') === 'FILENOTFOUND';
+
 /** Whether one printer holds the picked file, asked of the printer's own listing. */
 export const presenceOf = async (
   fleet: FleetApi,
@@ -295,7 +303,7 @@ export const presenceOf = async (
 
   if (listing.fault !== undefined) {
     return {
-      presence: listing.fault === 'FILE_NOT_FOUND' ? 'missing' : 'unknown',
+      presence: saysMissing(listing.fault) ? 'missing' : 'unknown',
     };
   }
 

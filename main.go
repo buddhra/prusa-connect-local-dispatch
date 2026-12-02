@@ -1,4 +1,4 @@
-// Command dispatch is the server half of Send to farm. It keeps the one queue
+// Command dispatch is the server half of Dispatch. It keeps the one queue
 // of farm jobs every person shares, in a file of the module's data directory,
 // and serves it over the routes in routes.go. The browser half under ui/ plans
 // which printers get a copy and adds the copies to Print queue as the person
@@ -26,7 +26,7 @@ import (
 // manifest's, and the host holds the two to each other.
 const (
 	name    = "dispatch"
-	release = extension.Version("0.2.1")
+	release = extension.Version("0.3.0")
 )
 
 // Settings is what an operator writes under this instance's config block.

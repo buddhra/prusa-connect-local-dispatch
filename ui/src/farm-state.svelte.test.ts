@@ -41,15 +41,14 @@ const opened = async (printers: FakePrinter[]) => {
   };
 };
 
-/** Picks the first file, sets the quantity and adds the job. */
+/** Asks for copies of the first file and adds the job. */
 const send = async (state: FarmState, quantity: number): Promise<void> => {
   const file = state.tree?.files[0];
   if (file === undefined) {
     throw new Error('the folder holds no file');
   }
 
-  state.pick(file);
-  state.quantity = quantity;
+  state.setWanted(file, quantity);
   await state.preview();
   await state.submit();
 };
@@ -84,17 +83,17 @@ describe('adding a job', () => {
     const file = state.tree?.files[0];
     if (file === undefined) throw new Error('no file');
 
-    state.pick(file);
-    state.quantity = 2;
+    state.setWanted(file, 2);
     await state.preview();
 
     // The preview queues nothing and adds no job.
     expect(farm.added).toEqual([]);
     expect(state.shared.jobs).toEqual([]);
-    const planned = state.plan.chosen.map((chosen) => chosen.name);
+    const plan = state.plans[0]?.plan;
+    const planned = (plan?.chosen ?? []).map((chosen) => chosen.name);
     expect(planned).toEqual(['MK4S1', 'MK4S2']);
     expect(
-      state.plan.refused.map((row) => [row.candidate.name, row.reason]),
+      (plan?.refused ?? []).map((row) => [row.candidate.name, row.reason]),
     ).toEqual([['XL', 'file_missing']]);
 
     await state.submit();
@@ -108,9 +107,74 @@ describe('adding a job', () => {
       ['MK4S2', 'queued'],
     ]);
     expect(state.shared.jobs[0]?.remaining).toBe(0);
+    expect(state.basket).toEqual([]);
     expect(state.submitted).toEqual({
+      jobs: 1,
       name: 'Bracket_MK3.2_1h25m.bgcode',
       quantity: 2,
+      sent: 2,
+    });
+  });
+
+  it('counts what is wanted with steps, and never below nothing', async () => {
+    const { state } = await opened(home());
+    const file = state.tree?.files[0];
+    if (file === undefined) throw new Error('no file');
+
+    state.bump(file, 6);
+    state.bump(file, 3);
+    state.bump(file, -1);
+    expect(state.wantedOf(file)).toBe(8);
+    expect(state.total).toBe(8);
+
+    state.bump(file, -6);
+    state.bump(file, -6);
+    expect(state.wantedOf(file)).toBe(0);
+    expect(state.basket).toEqual([]);
+
+    await state.preview();
+    expect(state.step).toBe('pick');
+  });
+
+  it('plans several files at once, and offers a printer to one of them only', async () => {
+    const other = 'usb/1-Assemblies/2-Rivian/Clip_45m.bgcode';
+    const printers = home();
+    for (const held of printers.slice(0, 2)) {
+      held.files = { ...held.files, [other]: 2048 };
+    }
+    const { farm, state } = await opened(printers);
+    const [bracket, clip] = state.tree?.files ?? [];
+    if (bracket === undefined || clip === undefined)
+      throw new Error('no files');
+
+    state.setWanted(bracket, 1);
+    state.setWanted(clip, 2);
+    await state.preview();
+
+    expect(farm.added).toEqual([]);
+    expect(
+      state.plans.map((job) => [
+        job.file.name,
+        job.plan.chosen.map((chosen) => chosen.name),
+        job.plan.shortfall,
+      ]),
+    ).toEqual([
+      ['Bracket_MK3.2_1h25m.bgcode', ['MK4S1'], 0],
+      ['Clip_45m.bgcode', ['MK4S2'], 1],
+    ]);
+
+    await state.submit();
+
+    expect(farm.added.map((add) => [add.printer, add.path])).toEqual([
+      ['MK4S1', FILE],
+      ['MK4S2', other],
+    ]);
+    expect(state.shared.jobs.map((job) => job.remaining)).toEqual([0, 1]);
+    expect(state.basket).toEqual([]);
+    expect(state.submitted).toEqual({
+      jobs: 2,
+      name: 'Bracket_MK3.2_1h25m.bgcode',
+      quantity: 3,
       sent: 2,
     });
   });

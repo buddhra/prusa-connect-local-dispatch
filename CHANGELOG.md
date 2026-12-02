@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+The page is renamed and adding is quicker.
+
+- The module is now called **Dispatch** in the sidebar and on the page.
+- Every file row has a quantity. Tap it for a picker with -6, -3, -1, +1, +3
+  and +6 buttons and a number pad. Set a quantity on as many files as you
+  like, then preview one plan for all of them. Each file becomes its own job, in the order you asked for them.
+- The File column shows the part of the name before the version. The full
+  name shows when you point at it. Version, print time and size keep their
+  own columns.
+- The queue no longer has a heading and an introduction, and is hidden while
+  it is empty.
+- A printer that does not hold the picked file now shows **File missing**. A
+  real MK4S reports a missing file as "File not found", which the page read
+  as **Did not answer about the file**. The printer was left out either way.
+
 ## 0.2.1
 
 - Installs beside Print queue 0.1.0, the newest release the marketplace

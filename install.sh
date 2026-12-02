@@ -1,5 +1,5 @@
 #!/bin/sh
-# Send to farm, from source to installed on a core of the checkout.
+# Dispatch, from source to installed on a core of the checkout.
 #
 #   sh install.sh             build it and install it into the demo's data
 #   TARGET=app sh install.sh  install it into the real app's data instead

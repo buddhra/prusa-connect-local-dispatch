@@ -29,9 +29,10 @@
   import { fleetOn } from './data/farm';
   import { queueOn } from './data/queue';
   import { sharedOn, type SharedJob } from './data/shared';
-  import { durationText, versionInName } from './domain/filename';
-  import { type CopyView, FarmState } from './farm-state.svelte';
+  import { durationText, titleInName, versionInName } from './domain/filename';
+  import { type CopyView, FarmState, MAX_COPIES } from './farm-state.svelte';
   import { heldHost } from './host';
+  import QuantityPicker from './quantity-picker.svelte';
 
   const host = heldHost();
   const t = host.t;
@@ -98,166 +99,177 @@
     </Alert>
   {/if}
 
-  <Card>
-    <CardHeader>
-      <CardTitle>{t('dispatch.queue.title')}</CardTitle>
-    </CardHeader>
-    <CardContent class="flex flex-col gap-4">
-      <p class="text-sm text-muted-foreground">{t('dispatch.queue.about')}</p>
-      {#if farm.shared.jobs.length === 0}
-        <p class="text-sm text-muted-foreground">{t('dispatch.queue.empty')}</p>
-      {/if}
-      {#each farm.shared.jobs as job, index (job.id)}
-        {@const finished = farm.isFinished(job)}
-        <section class="flex flex-col gap-2 border-t border-border pt-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex min-w-64 flex-1 flex-col">
-              <p class="text-sm font-medium break-all">
-                {t('dispatch.queue.heading', {
-                  place: index + 1,
-                  name: job.name,
-                })}
-                {#if job.state === 'cancelled'}
-                  <Badge variant="outline"
-                    >{t('dispatch.queue.cancelled')}</Badge
+  {#if farm.shared.jobs.length > 0}
+    <Card>
+      <CardContent class="flex flex-col gap-4">
+        {#each farm.shared.jobs as job, index (job.id)}
+          {@const finished = farm.isFinished(job)}
+          <section
+            class="flex flex-col gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-64 flex-1 flex-col">
+                <p class="text-sm font-medium break-all">
+                  {t('dispatch.queue.heading', {
+                    place: index + 1,
+                    name: job.name,
+                  })}
+                  {#if job.state === 'cancelled'}
+                    <Badge variant="outline"
+                      >{t('dispatch.queue.cancelled')}</Badge
+                    >
+                  {:else if finished}
+                    <Badge variant="success"
+                      >{t('dispatch.queue.finished')}</Badge
+                    >
+                  {/if}
+                </p>
+                <p class="text-xs text-muted-foreground">
+                  {t('dispatch.queue.counts', {
+                    model:
+                      job.tag === undefined
+                        ? job.model
+                        : `${job.model}, ${job.tag}`,
+                    quantity: job.quantity,
+                    done: count(job, 'done'),
+                    printing: count(job, 'printing'),
+                    staged: count(job, 'queued', 'claimed'),
+                    waiting: job.remaining,
+                    failed: count(job, 'failed'),
+                    by: person(job.created_by),
+                  })}
+                </p>
+              </div>
+              <div class="flex shrink-0 items-center gap-1">
+                {#if job.state === 'open' && !finished}
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    disabled={farm.busy || index === 0}
+                    aria-label={t('dispatch.queue.up', { name: job.name })}
+                    onclick={() => void farm.move(job, -1)}
                   >
-                {:else if finished}
-                  <Badge variant="success">{t('dispatch.queue.finished')}</Badge
+                    {t('dispatch.queue.up_short')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    disabled={farm.busy ||
+                      index === farm.shared.jobs.length - 1}
+                    aria-label={t('dispatch.queue.down', { name: job.name })}
+                    onclick={() => void farm.move(job, 1)}
                   >
+                    {t('dispatch.queue.down_short')}
+                  </Button>
+                  <div class="w-20">
+                    <Input
+                      type="number"
+                      min={Math.max(1, job.quantity - job.remaining)}
+                      step="1"
+                      size="sm"
+                      aria-label={t('dispatch.queue.quantity', {
+                        name: job.name,
+                      })}
+                      value={job.quantity}
+                      disabled={farm.busy}
+                      onchange={(event: InputEvent) => {
+                        const wanted = Math.floor(
+                          Number(event.currentTarget.value),
+                        );
+                        if (
+                          Number.isFinite(wanted) &&
+                          wanted !== job.quantity
+                        ) {
+                          void farm.setQuantity(job, wanted);
+                        }
+                      }}
+                    />
+                  </div>
                 {/if}
-              </p>
-              <p class="text-xs text-muted-foreground">
-                {t('dispatch.queue.counts', {
-                  model:
-                    job.tag === undefined
-                      ? job.model
-                      : `${job.model}, ${job.tag}`,
-                  quantity: job.quantity,
-                  done: count(job, 'done'),
-                  printing: count(job, 'printing'),
-                  staged: count(job, 'queued', 'claimed'),
-                  waiting: job.remaining,
-                  failed: count(job, 'failed'),
-                  by: person(job.created_by),
-                })}
-              </p>
-            </div>
-            <div class="flex shrink-0 items-center gap-1">
-              {#if job.state === 'open' && !finished}
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  disabled={farm.busy || index === 0}
-                  aria-label={t('dispatch.queue.up', { name: job.name })}
-                  onclick={() => void farm.move(job, -1)}
-                >
-                  {t('dispatch.queue.up_short')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  disabled={farm.busy || index === farm.shared.jobs.length - 1}
-                  aria-label={t('dispatch.queue.down', { name: job.name })}
-                  onclick={() => void farm.move(job, 1)}
-                >
-                  {t('dispatch.queue.down_short')}
-                </Button>
-                <div class="w-20">
-                  <Input
-                    type="number"
-                    min={Math.max(1, job.quantity - job.remaining)}
-                    step="1"
-                    size="sm"
-                    aria-label={t('dispatch.queue.quantity', {
-                      name: job.name,
-                    })}
-                    value={job.quantity}
+                {#if job.state === 'open' && !finished}
+                  <Button
+                    variant="secondary"
+                    size="compact"
                     disabled={farm.busy}
-                    onchange={(event: InputEvent) => {
-                      const wanted = Math.floor(
-                        Number(event.currentTarget.value),
-                      );
-                      if (Number.isFinite(wanted) && wanted !== job.quantity) {
-                        void farm.setQuantity(job, wanted);
-                      }
-                    }}
-                  />
-                </div>
-              {/if}
-              {#if job.state === 'open' && !finished}
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  disabled={farm.busy}
-                  onclick={() => void farm.cancel(job)}
-                >
-                  {t('dispatch.queue.cancel')}
-                </Button>
-              {:else if finished}
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  disabled={farm.busy}
-                  onclick={() => void farm.remove(job)}
-                >
-                  {t('dispatch.queue.remove')}
-                </Button>
-              {/if}
+                    onclick={() => void farm.cancel(job)}
+                  >
+                    {t('dispatch.queue.cancel')}
+                  </Button>
+                {:else if finished}
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    disabled={farm.busy}
+                    onclick={() => void farm.remove(job)}
+                  >
+                    {t('dispatch.queue.remove')}
+                  </Button>
+                {/if}
+              </div>
             </div>
-          </div>
-          {#if job.copies.length > 0}
-            <Table>
-              <TableBody>
-                {#each job.copies as copy (copy.id)}
-                  {@const view = farm.viewOf(copy)}
-                  <TableRow>
-                    <TableCell>{copy.printer}</TableCell>
-                    <TableCell>
-                      <Badge variant={TONE[view]}
-                        >{t(`dispatch.status.${view}`)}</Badge
-                      >
-                    </TableCell>
-                    <TableCell class="text-sm break-all text-muted-foreground">
-                      {#if view === 'refused'}
-                        {copy.refusal ?? ''}
-                      {:else if view === 'blocked'}
-                        {t('dispatch.queue.blocked', {
-                          detail:
-                            farm.entries.get(copy.entry_id ?? '')?.detail ?? '',
-                        })}
-                      {/if}
-                    </TableCell>
-                    <TableCell class="text-end">
-                      {#if view === 'blocked'}
-                        <Button
-                          variant="secondary"
-                          size="compact"
-                          disabled={farm.busy}
-                          onclick={() => void farm.removeCopy(job, copy)}
+            {#if job.copies.length > 0}
+              <Table>
+                <TableBody>
+                  {#each job.copies as copy (copy.id)}
+                    {@const view = farm.viewOf(copy)}
+                    <TableRow>
+                      <TableCell>{copy.printer}</TableCell>
+                      <TableCell>
+                        <Badge variant={TONE[view]}
+                          >{t(`dispatch.status.${view}`)}</Badge
                         >
-                          {t('dispatch.queue.unblock')}
-                        </Button>
-                      {/if}
-                    </TableCell>
-                  </TableRow>
-                {/each}
-              </TableBody>
-            </Table>
-          {/if}
-        </section>
-      {/each}
-    </CardContent>
-  </Card>
+                      </TableCell>
+                      <TableCell
+                        class="text-sm break-all text-muted-foreground"
+                      >
+                        {#if view === 'refused'}
+                          {copy.refusal ?? ''}
+                        {:else if view === 'blocked'}
+                          {t('dispatch.queue.blocked', {
+                            detail:
+                              farm.entries.get(copy.entry_id ?? '')?.detail ??
+                              '',
+                          })}
+                        {/if}
+                      </TableCell>
+                      <TableCell class="text-end">
+                        {#if view === 'blocked'}
+                          <Button
+                            variant="secondary"
+                            size="compact"
+                            disabled={farm.busy}
+                            onclick={() => void farm.removeCopy(job, copy)}
+                          >
+                            {t('dispatch.queue.unblock')}
+                          </Button>
+                        {/if}
+                      </TableCell>
+                    </TableRow>
+                  {/each}
+                </TableBody>
+              </Table>
+            {/if}
+          </section>
+        {/each}
+      </CardContent>
+    </Card>
+  {/if}
 
   {#if farm.submitted !== undefined}
     <Alert variant="success">
       <AlertDescription>
-        {t('dispatch.submitted', {
-          name: farm.submitted.name,
-          quantity: farm.submitted.quantity,
-          sent: farm.submitted.sent,
-          waiting: farm.submitted.quantity - farm.submitted.sent,
-        })}
+        {t(
+          farm.submitted.jobs === 1
+            ? 'dispatch.submitted'
+            : 'dispatch.submitted_many',
+          {
+            name: farm.submitted.name,
+            jobs: farm.submitted.jobs,
+            quantity: farm.submitted.quantity,
+            sent: farm.submitted.sent,
+            waiting: farm.submitted.quantity - farm.submitted.sent,
+          },
+        )}
       </AlertDescription>
     </Alert>
   {/if}
@@ -382,7 +394,9 @@
                   <TableHead>{t('dispatch.col.time')}</TableHead>
                   <TableHead>{t('dispatch.col.size')}</TableHead>
                   <TableHead>{t('dispatch.col.on')}</TableHead>
-                  <TableHead></TableHead>
+                  <TableHead class="text-end"
+                    >{t('dispatch.col.quantity')}</TableHead
+                  >
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -401,11 +415,11 @@
                   </TableRow>
                 {/each}
                 {#each farm.shown.files as file (`${file.path}:${String(file.size)}`)}
-                  {@const isPicked =
-                    farm.picked?.path === file.path &&
-                    farm.picked.size === file.size}
-                  <TableRow data-state={isPicked ? 'selected' : undefined}>
-                    <TableCell class="break-all">{file.name}</TableCell>
+                  {@const copies = farm.wantedOf(file)}
+                  <TableRow data-state={copies > 0 ? 'selected' : undefined}>
+                    <TableCell title={file.name}
+                      >{titleInName(file.name)}</TableCell
+                    >
                     <TableCell>{versionInName(file.name) ?? ''}</TableCell>
                     <TableCell>
                       {file.estimatedSeconds === undefined
@@ -420,19 +434,18 @@
                       })}
                     </TableCell>
                     <TableCell class="text-end">
-                      <Button
-                        variant={isPicked ? 'default' : 'secondary'}
-                        size="compact"
-                        onclick={() => {
-                          farm.pick(file);
+                      <QuantityPicker
+                        value={copies}
+                        label={t('dispatch.pick.copies_of', {
+                          name: file.name,
+                        })}
+                        title={titleInName(file.name)}
+                        max={MAX_COPIES}
+                        disabled={farm.busy}
+                        onchange={(value: number) => {
+                          farm.setWanted(file, value);
                         }}
-                      >
-                        {t(
-                          isPicked
-                            ? 'dispatch.pick.picked'
-                            : 'dispatch.pick.pick',
-                        )}
-                      </Button>
+                      />
                     </TableCell>
                   </TableRow>
                 {/each}
@@ -443,126 +456,144 @@
       </CardContent>
     </Card>
 
-    {#if farm.picked !== undefined}
+    {#if farm.basket.length > 0}
       <Card>
-        <CardHeader>
-          <CardTitle>{t('dispatch.quantity.title')}</CardTitle>
-        </CardHeader>
-        <CardContent class="flex flex-wrap items-end gap-3">
-          <p class="basis-full text-sm break-all">{farm.picked.path}</p>
-          <Input
-            type="number"
-            min="1"
-            step="1"
-            class="w-28"
-            aria-label={t('dispatch.quantity.label')}
-            value={farm.quantity}
-            oninput={(event: InputEvent) => {
-              farm.quantity = Math.max(
-                1,
-                Math.floor(Number(event.currentTarget.value) || 1),
-              );
-            }}
-          />
-          <span class="text-sm text-muted-foreground">
-            {t('dispatch.quantity.label')}
-          </span>
-          <Button disabled={farm.busy} onclick={() => void farm.preview()}>
-            {#if farm.busy}<Spinner size="sm" tone="inherit" />{/if}
-            {t('dispatch.quantity.preview')}
-          </Button>
+        <CardContent class="flex flex-col gap-3">
+          <ul class="flex flex-col gap-1 text-sm">
+            {#each farm.basket as item (`${item.file.path}:${String(item.file.size)}`)}
+              <li class="flex flex-wrap items-baseline gap-2">
+                <span class="font-medium tabular-nums"
+                  >{t('dispatch.basket.times', { count: item.quantity })}</span
+                >
+                <span title={item.file.path}>{titleInName(item.file.name)}</span
+                >
+                <span class="text-muted-foreground">
+                  {[
+                    versionInName(item.file.name),
+                    item.file.estimatedSeconds === undefined
+                      ? undefined
+                      : durationText(item.file.estimatedSeconds),
+                    item.tag === '' ? item.model : `${item.model}, ${item.tag}`,
+                  ]
+                    .filter((part) => part !== undefined)
+                    .join(' · ')}
+                </span>
+              </li>
+            {/each}
+          </ul>
+          <div class="flex flex-wrap gap-2">
+            <Button disabled={farm.busy} onclick={() => void farm.preview()}>
+              {#if farm.busy}<Spinner size="sm" tone="inherit" />{/if}
+              {t('dispatch.basket.preview', { count: farm.total })}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={farm.busy}
+              onclick={() => {
+                farm.clear();
+              }}
+            >
+              {t('dispatch.basket.clear')}
+            </Button>
+          </div>
         </CardContent>
       </Card>
     {/if}
   {/if}
 
-  {#if farm.step === 'preview' && farm.picked !== undefined}
+  {#if farm.step === 'preview'}
     <Card>
       <CardHeader>
         <CardTitle>{t('dispatch.plan.title')}</CardTitle>
       </CardHeader>
       <CardContent class="flex flex-col gap-3">
-        <p class="text-sm break-all">
-          {t('dispatch.plan.summary', {
-            file: farm.picked.name,
-            now: farm.plan.chosen.length,
-            wanted: farm.quantity,
-          })}
-        </p>
+        {#each farm.plans as job (`${job.file.path}:${String(job.file.size)}`)}
+          <section class="flex flex-col gap-3">
+            <p class="text-sm font-medium break-all">
+              {t('dispatch.plan.summary', {
+                file: job.file.name,
+                now: job.plan.chosen.length,
+                wanted: job.quantity,
+              })}
+            </p>
 
-        {#if farm.plan.shortfall > 0}
-          <Alert variant="info">
-            <AlertDescription>
-              {t('dispatch.plan.waits', { count: farm.plan.shortfall })}
-            </AlertDescription>
-          </Alert>
-        {/if}
+            {#if job.plan.shortfall > 0}
+              <Alert variant="info">
+                <AlertDescription>
+                  {t('dispatch.plan.waits', { count: job.plan.shortfall })}
+                </AlertDescription>
+              </Alert>
+            {/if}
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('dispatch.col.printer')}</TableHead>
-              <TableHead>{t('dispatch.col.state')}</TableHead>
-              <TableHead>{t('dispatch.col.queue')}</TableHead>
-              <TableHead>{t('dispatch.col.plan')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {#each farm.plan.chosen as printer (printer.deviceId)}
-              <TableRow>
-                <TableCell>{printer.name}</TableCell>
-                <TableCell>{printer.state}</TableCell>
-                <TableCell>
-                  {t('dispatch.plan.queue', {
-                    count: printer.queued,
-                    time: durationText(printer.loadSeconds),
-                  })}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="success">{t('dispatch.plan.gets_copy')}</Badge
-                  >
-                  {#if printer.ready && printer.free && printer.queued === 0}
-                    <Badge variant="warning"
-                      >{t('dispatch.plan.starts_now')}</Badge
-                    >
-                  {/if}
-                </TableCell>
-              </TableRow>
-            {/each}
-            {#each farm.plan.spare as printer (printer.deviceId)}
-              <TableRow>
-                <TableCell>{printer.name}</TableCell>
-                <TableCell>{printer.state}</TableCell>
-                <TableCell>
-                  {t('dispatch.plan.queue', {
-                    count: printer.queued,
-                    time: durationText(printer.loadSeconds),
-                  })}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{t('dispatch.plan.spare')}</Badge>
-                </TableCell>
-              </TableRow>
-            {/each}
-            {#each farm.plan.refused as row (row.candidate.deviceId)}
-              <TableRow>
-                <TableCell>{row.candidate.name}</TableCell>
-                <TableCell>{row.candidate.state}</TableCell>
-                <TableCell></TableCell>
-                <TableCell>
-                  <Badge variant="secondary">
-                    {t(`dispatch.refusal.${row.reason}`)}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            {/each}
-          </TableBody>
-        </Table>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('dispatch.col.printer')}</TableHead>
+                  <TableHead>{t('dispatch.col.state')}</TableHead>
+                  <TableHead>{t('dispatch.col.queue')}</TableHead>
+                  <TableHead>{t('dispatch.col.plan')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {#each job.plan.chosen as printer (printer.deviceId)}
+                  <TableRow>
+                    <TableCell>{printer.name}</TableCell>
+                    <TableCell>{printer.state}</TableCell>
+                    <TableCell>
+                      {t('dispatch.plan.queue', {
+                        count: printer.queued,
+                        time: durationText(printer.loadSeconds),
+                      })}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="success"
+                        >{t('dispatch.plan.gets_copy')}</Badge
+                      >
+                      {#if printer.ready && printer.free && printer.queued === 0}
+                        <Badge variant="warning"
+                          >{t('dispatch.plan.starts_now')}</Badge
+                        >
+                      {/if}
+                    </TableCell>
+                  </TableRow>
+                {/each}
+                {#each job.plan.spare as printer (printer.deviceId)}
+                  <TableRow>
+                    <TableCell>{printer.name}</TableCell>
+                    <TableCell>{printer.state}</TableCell>
+                    <TableCell>
+                      {t('dispatch.plan.queue', {
+                        count: printer.queued,
+                        time: durationText(printer.loadSeconds),
+                      })}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{t('dispatch.plan.spare')}</Badge
+                      >
+                    </TableCell>
+                  </TableRow>
+                {/each}
+                {#each job.plan.refused as row (row.candidate.deviceId)}
+                  <TableRow>
+                    <TableCell>{row.candidate.name}</TableCell>
+                    <TableCell>{row.candidate.state}</TableCell>
+                    <TableCell></TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">
+                        {t(`dispatch.refusal.${row.reason}`)}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                {/each}
+              </TableBody>
+            </Table>
+          </section>
+        {/each}
 
         <div class="flex flex-wrap gap-2">
           <Button disabled={farm.busy} onclick={() => void farm.submit()}>
             {#if farm.busy}<Spinner size="sm" tone="inherit" />{/if}
-            {t('dispatch.plan.confirm', { count: farm.quantity })}
+            {t('dispatch.plan.confirm', { count: farm.total })}
           </Button>
           <Button
             variant="secondary"

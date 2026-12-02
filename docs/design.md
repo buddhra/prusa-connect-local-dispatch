@@ -29,9 +29,17 @@ The reservation is what makes two pages safe: the process refuses a second
 copy for a printer that holds one that has not started, and a copy beyond a
 job's quantity. A reservation nobody settles is given back after two minutes.
 
+## Several files at once
+
+The person sets a quantity on as many files as they like and previews one
+plan. The files are planned in the order they were asked for. A printer an
+earlier file of the plan takes is shown to a later file as **Already has a
+file waiting**, so the preview is what the queue then does. Each file becomes
+its own job, added in that order.
+
 ## Rules
 
-- Nothing of a new job is queued until the person presses **Send to farm** on
+- Nothing of a new job is queued until the person presses **Add to queue** on
   the plan.
 - A printer holds **one farm copy that has not started**. A printer with any
   file waiting in its Print queue gets no copy. It may be printing.

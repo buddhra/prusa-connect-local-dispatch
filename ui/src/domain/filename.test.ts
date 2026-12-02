@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { byName, durationText, secondsInName, versionInName } from './filename';
+import {
+  byName,
+  durationText,
+  secondsInName,
+  titleInName,
+  versionInName,
+} from './filename';
 
 describe('a production file name', () => {
   it('gives the print time it ends with', () => {
@@ -19,6 +25,21 @@ describe('a production file name', () => {
     expect(versionInName('Bracket_MK3.2_1h25m.bgcode')).toBe('MK3.2');
     expect(versionInName('Bracket_MK4S_1h25m.bgcode')).toBeUndefined();
     expect(versionInName('tangle.bgcode')).toBeUndefined();
+  });
+
+  it('gives the part before the version, or before what the slicer wrote', () => {
+    expect(
+      titleInName('2x Gold RKAntlers MK4.9_0.4n_0.2mm_PETG_MK4S_4h7m.bgcode'),
+    ).toBe('2x Gold RKAntlers');
+    expect(titleInName('Bracket_MK3.2_1h25m.bgcode')).toBe('Bracket');
+    expect(titleInName('MT MK1_0.4n_0.2mm_PETG_MK4S_3m.bgcode')).toBe('MT MK1');
+    expect(titleInName('RCM_0.4n_0.2mm_PETG_MK4S_1h17m.bgcode')).toBe('RCM');
+    expect(
+      titleInName('heatbed-cable-cover_0.4n_0.2mm_PETG_MK4S_29m.bgcode'),
+    ).toBe('heatbed-cable-cover');
+    expect(titleInName('Clip_45m.bgcode')).toBe('Clip');
+    expect(titleInName('tangle.bgcode')).toBe('tangle');
+    expect(titleInName('MK4.9_0.4n.bgcode')).toBe('MK4.9_0.4n');
   });
 
   it('writes a duration the way a person reads it', () => {

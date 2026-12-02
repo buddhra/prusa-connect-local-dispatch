@@ -1,10 +1,10 @@
-# Send to farm
+# Dispatch
 
 A module for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect).
 It keeps **one farm queue that every operator shares**. An operator picks a
-print file that is already on the printers and types a quantity N. Each
-printer that can take the file gets one copy at once, through Prusa's **Print
-queue** module (`simple-queue`). The copies no printer can take yet wait in
+print file that is already on the printers and sets a quantity, for one file
+or for several at once. Each printer that can take the file gets one copy at
+once, through Prusa's **Print queue** module (`simple-queue`). The copies no printer can take yet wait in
 the farm queue and go out as printers become free.
 
 - Everyone sees the same queue and may reorder it, change a job's quantity,
@@ -28,15 +28,15 @@ What was checked before building: [docs/spike-2026-12-02.md](docs/spike-2026-12-
 | thing | detail |
 |---|---|
 | Prusa Connect Local | 0.1.0-beta.2 or newer |
-| Print queue | `simple-queue` 0.1.0 or newer, installed and switched on. Send to farm refuses to install without it |
-| the person | may operate the printers, and may use Print queue and Send to farm. An administrator may do all three |
+| Print queue | `simple-queue` 0.1.0 or newer, installed and switched on. Dispatch refuses to install without it |
+| the person | may operate the printers, and may use Print queue and Dispatch. An administrator may do all three |
 | the files | already on each printer's USB drive, at the same path on every printer of a type |
 
 ## Install on a server that runs inside Home Assistant
 
 The server installs a module from a release archive. No shell on the Home
-Assistant machine is needed. Two ways work; both end with **Send to farm** in
-the sidebar under Extensions.
+Assistant machine is needed. Two ways work; both end with **Dispatch** in
+the sidebar under Extensions. Before 0.3.0 the page was named Send to farm.
 
 These steps were run against a demo server. They have **not** yet been run on
 a server the Home Assistant integration manages.
@@ -52,8 +52,8 @@ a server the Home Assistant integration manages.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.2.1",
-     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.2.1/dispatch-0.2.1.tar.gz",
+     "version": "0.3.0",
+     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.3.0/dispatch-0.3.0.tar.gz",
      "sha256": "<the 64 hex digits>",
      "approve": true
    }
@@ -72,8 +72,8 @@ repository has to be public for this, or use way B.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.2.1",
-     "from": "/config/prusa_connect/dispatch-0.2.1.tar.gz",
+     "version": "0.3.0",
+     "from": "/config/prusa_connect/dispatch-0.3.0.tar.gz",
      "approve": true
    }
    ```
@@ -86,7 +86,7 @@ where the integration mounts `/config`.
 Where the `prusa-connect` binary can be run, the same install is:
 
 ```bash
-prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.2.1 -from dispatch-0.2.1.tar.gz -approve
+prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.3.0 -from dispatch-0.3.0.tar.gz -approve
 ```
 
 ### Update and remove
@@ -105,7 +105,7 @@ where the farm queue is kept. It asks for no permission on any printer.
   The server reports XL and XL+ as one model, so to plan them apart, tag each
   printer (for example `XL1T`, `XL+1T`) and pick the tag on the page.
 - **Keep a printer out.** Tag it `farm off`.
-- **Starting by itself.** Send to farm only queues. Whether a printer starts
+- **Starting by itself.** Dispatch only queues. Whether a printer starts
   the next file when its bed is marked clear is Print queue's per-printer
   switch, *Let the queue start the next file by itself*.
 - **Who may use it.** Reading the queue takes the right to view the module,
@@ -143,7 +143,7 @@ sh scripts/release.sh
 
 To try it with simulated printers, run `make demo` in the checkout, install
 Print queue and this module from the Extensions page or with
-`POST /api/v1/modules`, and open **Send to farm**.
+`POST /api/v1/modules`, and open **Dispatch**.
 
 ### Release
 
