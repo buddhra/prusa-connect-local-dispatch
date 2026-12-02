@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Installs beside Print queue 0.1.0, the newest release the marketplace
+  offers. 0.2.0 asked for 0.1.1, which only a server built from source has,
+  so a marketplace server refused the install. The page calls four Print
+  queue routes, and 0.1.0 publishes all four.
+
 ## 0.2.0
 
 One farm queue that every operator shares.

@@ -8,7 +8,7 @@
 
 name: dispatch
 kind: sink
-version: 0.2.0
+version: 0.2.1
 license: MIT
 title: Send to farm
 summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each free printer gets one copy through Print queue.
@@ -26,7 +26,7 @@ platforms:
 # nothing without that module.
 require:
   core: ">=0.1.0-beta.2"
-  com.github.aux.prusa3d.simple-queue: ">=0.1.1"
+  com.github.aux.prusa3d.simple-queue: ">=0.1.0"
 
 # The process keeps the shared queue in one file of its data directory. It
 # asks for no permission on any printer: it never talks to one.

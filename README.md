@@ -28,7 +28,7 @@ What was checked before building: [docs/spike-2026-12-02.md](docs/spike-2026-12-
 | thing | detail |
 |---|---|
 | Prusa Connect Local | 0.1.0-beta.2 or newer |
-| Print queue | `simple-queue` 0.1.1 or newer, installed and switched on. Send to farm refuses to install without it |
+| Print queue | `simple-queue` 0.1.0 or newer, installed and switched on. Send to farm refuses to install without it |
 | the person | may operate the printers, and may use Print queue and Send to farm. An administrator may do all three |
 | the files | already on each printer's USB drive, at the same path on every printer of a type |
 
@@ -52,8 +52,8 @@ a server the Home Assistant integration manages.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.2.0",
-     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.2.0/dispatch-0.2.0.tar.gz",
+     "version": "0.2.1",
+     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.2.1/dispatch-0.2.1.tar.gz",
      "sha256": "<the 64 hex digits>",
      "approve": true
    }
@@ -72,8 +72,8 @@ repository has to be public for this, or use way B.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.2.0",
-     "from": "/config/prusa_connect/dispatch-0.2.0.tar.gz",
+     "version": "0.2.1",
+     "from": "/config/prusa_connect/dispatch-0.2.1.tar.gz",
      "approve": true
    }
    ```
@@ -86,7 +86,7 @@ where the integration mounts `/config`.
 Where the `prusa-connect` binary can be run, the same install is:
 
 ```bash
-prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.2.0 -from dispatch-0.2.0.tar.gz -approve
+prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.2.1 -from dispatch-0.2.1.tar.gz -approve
 ```
 
 ### Update and remove
