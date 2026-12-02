@@ -121,7 +121,13 @@
       {value}
     </p>
 
-    <div class="grid grid-cols-6 gap-1">
+    <!-- The picker is drawn in a portal, outside this module's markup, where
+         only the host's own utilities have a rule. The host has no six-column
+         grid, so the columns are written here. -->
+    <div
+      class="grid gap-1"
+      style="grid-template-columns: repeat(6, minmax(0, 1fr))"
+    >
       {#each DOWN as by (by)}
         <Button
           variant="secondary"

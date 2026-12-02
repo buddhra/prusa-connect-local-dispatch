@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- The six step buttons of the quantity picker sit in one row. In 0.3.0 they
+  were stacked, one under another.
+
 ## 0.3.0
 
 The page is renamed and adding is quicker.
