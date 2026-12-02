@@ -1,9 +1,12 @@
 name: release
 
-# Push a tag `v<version>` that matches `version:` in module.yaml. The workflow
-# checks and builds the module and attaches the archive and its SHA-256 to a
-# GitHub release, which is what a server installs from.
+# Publishes the version module.yaml names. Start it by hand: on GitHub, open
+# Actions, pick "release", and press "Run workflow" on main. It checks and
+# builds the module, creates the tag v<version>, and attaches the archive and
+# its SHA-256 to a GitHub release, which is what a server installs from.
+# Pushing a tag v<version> does the same.
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -15,13 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: The tag is the manifest's version
+      - name: The version to publish
         run: |
           version=$(sed -n 's/^version:[ \t]*//p' module.yaml | head -1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "module.yaml says $version and the tag is $GITHUB_REF_NAME"
             exit 1
           fi
+          echo "TAG=v$version" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v4
         with:
           version: 11.3.0
@@ -39,4 +43,6 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/*.tar.gz release/*.sha256 --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md
+        run: |
+          gh release create "$TAG" release/*.tar.gz release/*.sha256 \
+            --target "$GITHUB_SHA" --title "$TAG" --notes-file CHANGELOG.md

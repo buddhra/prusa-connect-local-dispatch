@@ -150,8 +150,10 @@ Print queue and this module from the Extensions page or with
 1. Set the version in `module.yaml`, `main.go`, `openapi.json` and
    `ui/package.json`, and add the changes
    to `CHANGELOG.md`.
-2. Push a tag `v<version>`. The `release` workflow checks, builds and attaches
-   the archive and its SHA-256 to a GitHub release.
+2. On GitHub, open **Actions**, pick **release**, and press **Run workflow**
+   on `main`. It checks, builds, creates the tag `v<version>` and attaches the
+   archive and its SHA-256 to a GitHub release. Pushing the tag by hand does
+   the same.
 
 The workflows clone `prusa3d/prusa-connect`. If that repository is not
 readable from GitHub Actions, build with `sh scripts/release.sh` on a machine
