@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { REFUSAL_REST_MS } from './data/dispatch';
 import { FarmState } from './farm-state.svelte';
-import { fakeFarm, type FakePrinter, memoryStore, printer } from './test/fakes';
+import { fakeFarm, type FakePrinter, fakeShared, printer } from './test/fakes';
 
 const FILE = 'usb/1-Assemblies/2-Rivian/Bracket_MK3.2_1h25m.bgcode';
 const WAITS = { pauseMs: 0, tries: 1 };
@@ -14,22 +15,52 @@ const home = (): FakePrinter[] => [
 
 const opened = async (printers: FakePrinter[]) => {
   const farm = fakeFarm(printers);
-  const state = new FarmState({
+  let clock = 1_800_000_000_000;
+  const shared = fakeShared(() => clock);
+  const options = {
     fleet: farm.fleet,
     queues: farm.queues,
-    store: memoryStore(),
+    shared,
     waits: WAITS,
-    now: () => '2026-12-02T10:00:00.000Z',
-    newId: () => 'job-1',
-  });
+    now: () => clock,
+  };
+  const state = new FarmState(options);
   await state.load();
   await state.setModel('MK4S');
   await state.open('usb/1-Assemblies/2-Rivian');
 
-  return { farm, state };
+  return {
+    farm,
+    shared,
+    state,
+    /** A second person's page on the same farm and the same queue. */
+    another: () => new FarmState(options),
+    later: (ms: number) => {
+      clock += ms;
+    },
+  };
 };
 
-describe('send to farm', () => {
+/** Picks the first file, sets the quantity and adds the job. */
+const send = async (state: FarmState, quantity: number): Promise<void> => {
+  const file = state.tree?.files[0];
+  if (file === undefined) {
+    throw new Error('the folder holds no file');
+  }
+
+  state.pick(file);
+  state.quantity = quantity;
+  await state.preview();
+  await state.submit();
+};
+
+const placed = (state: FarmState, at = 0): [string, string][] =>
+  (state.shared.jobs[at]?.copies ?? []).map((copy) => [
+    copy.printer,
+    copy.state,
+  ]);
+
+describe('adding a job', () => {
   it('shows the tree of one printer type, with who holds each file', async () => {
     const { state } = await opened(home());
 
@@ -51,104 +82,45 @@ describe('send to farm', () => {
   it('queues one copy on each of the two printers that hold the file', async () => {
     const { farm, state } = await opened(home());
     const file = state.tree?.files[0];
-    expect(file).toBeDefined();
-    if (file === undefined) return;
+    if (file === undefined) throw new Error('no file');
 
     state.pick(file);
     state.quantity = 2;
     await state.preview();
 
-    // The preview queues nothing.
+    // The preview queues nothing and adds no job.
     expect(farm.added).toEqual([]);
+    expect(state.shared.jobs).toEqual([]);
     const planned = state.plan.chosen.map((chosen) => chosen.name);
     expect(planned).toEqual(['MK4S1', 'MK4S2']);
     expect(
       state.plan.refused.map((row) => [row.candidate.name, row.reason]),
     ).toEqual([['XL', 'file_missing']]);
 
-    await state.confirm();
+    await state.submit();
 
     // What was queued is the preview, printer for printer.
     expect(farm.added.map((add) => add.printer)).toEqual(planned);
     expect(farm.added.every((add) => add.path === FILE)).toBe(true);
     expect(farm.printers[2]?.entries ?? []).toEqual([]);
-    expect(state.step).toBe('sent');
-    expect(state.job?.copies.map((copy) => copy.entryId)).toEqual([
-      'entry-1',
-      'entry-2',
+    expect(placed(state)).toEqual([
+      ['MK4S1', 'queued'],
+      ['MK4S2', 'queued'],
     ]);
-    expect(state.jobs).toHaveLength(1);
+    expect(state.shared.jobs[0]?.remaining).toBe(0);
+    expect(state.submitted).toEqual({
+      name: 'Bracket_MK3.2_1h25m.bgcode',
+      quantity: 2,
+      sent: 2,
+    });
   });
 
   it('sends only requests that read, add to a queue or remove from one', async () => {
     const { farm, state } = await opened(home());
-    const file = state.tree?.files[0];
-    if (file === undefined) return;
-    state.pick(file);
-    state.quantity = 2;
-    await state.preview();
-    await state.confirm();
+    await send(state, 2);
 
     const kinds = new Set(farm.calls.map((call) => call.split(' ')[0]));
     expect([...kinds].sort()).toEqual(['add', 'board', 'list', 'printers']);
-  });
-
-  it('shows a refusal for one printer and still queues the others', async () => {
-    const printers = home();
-    if (printers[0] !== undefined) {
-      printers[0].refuseAdd = 'simple-queue/QUEUE_FULL';
-    }
-    const { farm, state } = await opened(printers);
-    const file = state.tree?.files[0];
-    if (file === undefined) return;
-    state.pick(file);
-    state.quantity = 2;
-    await state.preview();
-    await state.confirm();
-
-    expect(farm.added.map((add) => add.printer)).toEqual(['MK4S2']);
-    expect(state.job?.copies).toEqual([
-      {
-        deviceId: 'id-MK4S1',
-        printer: 'MK4S1',
-        refusal: 'simple-queue/QUEUE_FULL',
-      },
-      { deviceId: 'id-MK4S2', printer: 'MK4S2', entryId: 'entry-1' },
-    ]);
-    expect(state.unsent).toBe(1);
-  });
-
-  it('plans a refused copy on another printer, never on one that has its copy', async () => {
-    const printers = [
-      ...home(),
-      printer(
-        'MK4S3',
-        'MK4S',
-        { [FILE]: 4096 },
-        { state: 'PRINTING', free: false },
-      ),
-    ];
-    if (printers[0] !== undefined) {
-      printers[0].refuseAdd = 'simple-queue/QUEUE_FULL';
-    }
-    const { farm, state } = await opened(printers);
-    const file = state.tree?.files[0];
-    if (file === undefined) return;
-    state.pick(file);
-    state.quantity = 2;
-    await state.preview();
-    await state.confirm();
-    await state.fillRest();
-
-    expect(state.step).toBe('preview');
-    expect(state.plan.chosen.map((chosen) => chosen.name)).toEqual(['MK4S3']);
-
-    await state.confirm();
-
-    expect(farm.added.map((add) => add.printer)).toEqual(['MK4S2', 'MK4S3']);
-    expect(state.job?.quantity).toBe(2);
-    expect(state.unsent).toBe(0);
-    expect(state.jobs).toHaveLength(1);
   });
 
   it('refuses a printer that holds another file under the same name', async () => {
@@ -156,21 +128,14 @@ describe('send to farm', () => {
     if (printers[1] !== undefined) {
       printers[1].files = { [FILE]: 5000 };
     }
-    const { state } = await opened(printers);
+    const { farm, state } = await opened(printers);
 
     // Two sizes under one path are two files.
     expect(state.tree?.files.map((file) => file.size)).toEqual([4096, 5000]);
-    const file = state.tree?.files[0];
-    if (file === undefined) return;
-    state.pick(file);
-    state.quantity = 2;
-    await state.preview();
+    await send(state, 2);
 
-    expect(state.plan.chosen.map((chosen) => chosen.name)).toEqual(['MK4S1']);
-    expect(state.plan.shortfall).toBe(1);
-    expect(
-      state.plan.refused.map((row) => [row.candidate.name, row.reason]),
-    ).toContainEqual(['MK4S2', 'file_differs']);
+    expect(farm.added.map((add) => add.printer)).toEqual(['MK4S1']);
+    expect(state.shared.jobs[0]?.remaining).toBe(1);
   });
 
   it('keeps a printer tagged farm off out of the tree and the plan', async () => {
@@ -178,70 +143,197 @@ describe('send to farm', () => {
     if (printers[1] !== undefined) {
       printers[1] = { ...printers[1], tags: ['farm off'] };
     }
-    const { state } = await opened(printers);
-    const file = state.tree?.files[0];
-    if (file === undefined) return;
+    const { farm, state } = await opened(printers);
 
-    expect(file.holders).toEqual(['id-MK4S1']);
-    state.pick(file);
-    await state.preview();
-    expect(
-      state.plan.refused.map((row) => [row.candidate.name, row.reason]),
-    ).toContainEqual(['MK4S2', 'excluded']);
+    expect(state.tree?.files[0]?.holders).toEqual(['id-MK4S1']);
+    await send(state, 2);
+    expect(farm.added.map((add) => add.printer)).toEqual(['MK4S1']);
   });
+});
 
-  it('reads what each copy is doing and removes a waiting one', async () => {
+describe('the shared queue', () => {
+  it('holds the copies no printer can take and sends them as printers free up', async () => {
     const { farm, state } = await opened(home());
-    const file = state.tree?.files[0];
-    if (file === undefined) return;
-    state.pick(file);
-    state.quantity = 2;
-    await state.preview();
-    await state.confirm();
+    await send(state, 5);
 
-    expect(state.entries.get('entry-1')?.state).toBe('waiting');
+    // Two printers hold the file, so two copies go out and three wait.
+    expect(farm.added).toHaveLength(2);
+    expect(state.shared.jobs[0]?.remaining).toBe(3);
 
-    const first = state.job?.copies[0];
-    if (first === undefined) return;
-    await state.removeCopy(first);
+    // Nothing changed on the printers, so another pass sends nothing.
+    expect(await state.pass()).toBe(0);
+    expect(farm.added).toHaveLength(2);
 
-    expect(farm.printers[0]?.entries).toEqual([]);
-    expect(state.entries.has('entry-1')).toBe(false);
+    // MK4S1 starts its copy. It has nothing waiting now, so it takes the next.
+    const first = farm.printers[0]?.entries?.[0];
+    if (first === undefined) throw new Error('no entry');
+    farm.printers[0]!.entries = [{ ...first, state: 'printing' }];
+
+    expect(await state.pass()).toBe(1);
+    expect(farm.added.map((add) => add.printer)).toEqual([
+      'MK4S1',
+      'MK4S2',
+      'MK4S1',
+    ]);
+    expect(placed(state)).toEqual([
+      ['MK4S1', 'printing'],
+      ['MK4S2', 'queued'],
+      ['MK4S1', 'queued'],
+    ]);
+    expect(state.shared.jobs[0]?.remaining).toBe(2);
   });
 
-  it('waits for the stored jobs before it shows or writes any', async () => {
-    const farm = fakeFarm(home());
-    const held = memoryStore();
-    let answered = false;
-    const earlier = {
-      id: 'job-0',
-      sentAt: '2026-12-01T10:00:00.000Z',
-      path: FILE,
-      name: 'Bracket_MK3.2_1h25m.bgcode',
-      size: 4096,
-      quantity: 1,
-      copies: [{ deviceId: 'id-MK4S1', printer: 'MK4S1', entryId: 'entry-0' }],
-    };
-    const state = new FarmState({
-      fleet: farm.fleet,
-      queues: farm.queues,
-      store: {
-        get: (key) => (answered ? held.get(key) : undefined),
-        set: (key, value) => {
-          held.set(key, value);
-        },
-        ready: () => {
-          held.set('jobs', JSON.stringify([earlier]));
-          answered = true;
+  it('shows the same queue to a second person and never doubles a copy', async () => {
+    const { farm, state, another } = await opened(home());
+    await send(state, 5);
 
-          return Promise.resolve();
-        },
-      },
-      waits: WAITS,
-    });
+    const second = another();
+    await second.load();
 
-    await state.load();
+    expect(second.shared.jobs.map((job) => job.name)).toEqual([
+      'Bracket_MK3.2_1h25m.bgcode',
+    ]);
+    // Both pages run passes. The printers still hold their waiting copies.
+    await Promise.all([state.pass(), second.pass()]);
+    expect(farm.added).toHaveLength(2);
+  });
 
-    expect(state.jobs.map((job) => job.id)).toEqual(['job-0']);
+  it('serves the jobs in order, and a move changes who is served', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 2);
+    await send(state, 1);
+    await send(state, 1);
+
+    // Both printers hold a copy of the first job. The others wait.
+    expect(state.shared.jobs.map((job) => job.remaining)).toEqual([0, 1, 1]);
+
+    const last = state.shared.jobs[2];
+    if (last === undefined) throw new Error('no job');
+    const before = state.shared.jobs.map((job) => job.id);
+    await state.move(last, -1);
+    expect(state.shared.jobs.map((job) => job.id)).toEqual([
+      before[0],
+      before[2],
+      before[1],
+    ]);
+
+    // One printer starts its copy and can take one more: the moved job gets it.
+    const entry = farm.printers[0]?.entries?.[0];
+    if (entry === undefined) throw new Error('no entry');
+    farm.printers[0]!.entries = [{ ...entry, state: 'printing' }];
+    await state.pass();
+
+    expect(placed(state, 1)).toEqual([['MK4S1', 'queued']]);
+    expect(placed(state, 2)).toEqual([]);
+  });
+
+  it('changes a quantity, and never below the copies that have a printer', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 2);
+    const job = state.shared.jobs[0];
+    if (job === undefined) throw new Error('no job');
+
+    await state.setQuantity(job, 4);
+    expect(state.shared.jobs[0]?.remaining).toBe(2);
+
+    await state.setQuantity(job, 1);
+    expect(state.fault).toBe('dispatch/INVALID');
+    expect(state.shared.jobs[0]?.quantity).toBe(4);
+    expect(farm.added).toHaveLength(2);
+  });
+
+  it('cancels a job: waiting copies leave their printers, a printing one stays', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 5);
+    const entry = farm.printers[0]?.entries?.[0];
+    if (entry === undefined) throw new Error('no entry');
+    farm.printers[0]!.entries = [{ ...entry, state: 'printing' }];
+    // No pass has recorded the print yet when the job is cancelled.
+    const job = state.shared.jobs[0];
+    if (job === undefined) throw new Error('no job');
+
+    await state.cancel(job);
+
+    expect(state.shared.jobs[0]?.state).toBe('cancelled');
+    expect(farm.printers[1]?.entries).toEqual([]);
+    expect(farm.printers[0]?.entries?.map((kept) => kept.state)).toEqual([
+      'printing',
+    ]);
+    // No further copy goes out.
+    expect(await state.pass()).toBe(0);
+    expect(farm.added).toHaveLength(2);
+  });
+
+  it('shows a refusal for one printer, still queues the others, and rests that printer', async () => {
+    const printers = home();
+    if (printers[0] !== undefined) {
+      printers[0].refuseAdd = 'simple-queue/QUEUE_FULL';
+    }
+    const { farm, state, later } = await opened(printers);
+    await send(state, 2);
+
+    expect(farm.added.map((add) => add.printer)).toEqual(['MK4S2']);
+    expect(placed(state)).toEqual([
+      ['MK4S1', 'refused'],
+      ['MK4S2', 'queued'],
+    ]);
+    expect(state.shared.jobs[0]?.copies[0]?.refusal).toBe(
+      'simple-queue/QUEUE_FULL',
+    );
+    expect(state.shared.jobs[0]?.remaining).toBe(1);
+
+    // The printer that refused is not asked again at once.
+    expect(await state.pass()).toBe(0);
+
+    later(REFUSAL_REST_MS + 1);
+    expect(await state.pass()).toBe(1);
+    expect(farm.added.map((add) => add.printer)).toEqual(['MK4S2', 'MK4S1']);
+  });
+
+  it('marks a copy its printer could not start as blocked, and moves it off', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 1);
+    const entry = farm.printers[0]?.entries?.[0];
+    if (entry === undefined) throw new Error('no entry');
+    // The sync replaced the file, and the printer refused to start the old one.
+    farm.printers[0]!.files = {};
+    farm.printers[0]!.entries = [
+      { ...entry, note: 'send_failed', detail: 'FILE_NOT_FOUND' },
+    ];
+    await state.pass();
+
+    const job = state.shared.jobs[0];
+    const copy = job?.copies[0];
+    if (job === undefined || copy === undefined) throw new Error('no copy');
+    expect(state.viewOf(copy)).toBe('blocked');
+
+    await state.removeCopy(job, copy);
+
+    // The entry left MK4S1, and the copy went to the printer that holds the file.
+    expect(farm.printers[0]?.entries).toEqual([]);
+    expect(placed(state)).toEqual([
+      ['MK4S1', 'gone'],
+      ['MK4S2', 'queued'],
+    ]);
+  });
+
+  it('records a finished print and lets a finished job be removed', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 1);
+    const entry = farm.printers[0]?.entries?.[0];
+    if (entry === undefined) throw new Error('no entry');
+    farm.printers[0]!.entries = [];
+    farm.printers[0]!.history = [
+      { ...entry, state: 'ended', outcome: 'finished' },
+    ];
+    await state.pass();
+
+    const job = state.shared.jobs[0];
+    if (job === undefined) throw new Error('no job');
+    expect(placed(state)).toEqual([['MK4S1', 'done']]);
+    expect(state.isFinished(job)).toBe(true);
+
+    await state.remove(job);
+    expect(state.shared.jobs).toEqual([]);
   });
 });

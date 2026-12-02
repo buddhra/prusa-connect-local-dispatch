@@ -4,6 +4,12 @@ import { ApiError } from '@prusa/connect';
 
 import type { FleetApi, Listed, Listing, Printer } from '../data/farm';
 import type { Board, Queue, QueueApi, QueueEntry } from '../data/queue';
+import type {
+  SharedApi,
+  SharedCopy,
+  SharedJob,
+  SharedQueue,
+} from '../data/shared';
 
 export interface FakePrinter extends Printer {
   /** The files on the USB drive: path to size. */
@@ -12,6 +18,8 @@ export interface FakePrinter extends Printer {
   free?: boolean;
   ready?: boolean;
   entries?: QueueEntry[];
+  /** The ended prints of the printer's queue. */
+  history?: QueueEntry[];
   mayChange?: boolean;
   remainingSeconds?: number;
   /** The code the next add is refused with. */
@@ -139,7 +147,8 @@ export const fakeFarm = (printers: FakePrinter[]): FakeFarm => {
 
       return Promise.resolve({ queues: printers.map(queueOf) });
     },
-    readHistory: () => Promise.resolve({ history: [] }),
+    readHistory: (device) =>
+      Promise.resolve({ history: byId(device).history ?? [] }),
     addEntry: (device, path) => {
       calls.push(`add ${path}`);
       const held = byId(device);
@@ -175,6 +184,18 @@ export const fakeFarm = (printers: FakePrinter[]): FakeFarm => {
     removeEntry: (device, entry) => {
       calls.push(`remove ${entry}`);
       const held = byId(device);
+      const found = (held.entries ?? []).find((kept) => kept.id === entry);
+      // Print queue refuses to take off a file that is printing.
+      if (found !== undefined && found.state !== 'waiting') {
+        return Promise.reject(
+          new ApiError(409, {
+            code: 'simple-queue/ENTRY_BUSY',
+            title: 'busy',
+            status: 409,
+          } as never),
+        );
+      }
+
       held.entries = (held.entries ?? []).filter((kept) => kept.id !== entry);
 
       return Promise.resolve(queueOf(held));
@@ -184,17 +205,148 @@ export const fakeFarm = (printers: FakePrinter[]): FakeFarm => {
   return { fleet, queues, printers, added, calls };
 };
 
-/** A store in memory. */
-export const memoryStore = (): {
-  get(key: string): string | undefined;
-  set(key: string, value: string): void;
-} => {
-  const held = new Map<string, string>();
+const refusal = (code: string): ApiError =>
+  new ApiError(409, {
+    code: `dispatch/${code}`,
+    title: code,
+    status: 409,
+  } as never);
+
+/**
+ * The shared queue in memory, with the rules of the module's process: a job
+ * never gets more copies than its quantity, and a printer holds one copy
+ * that has not started.
+ */
+export const fakeShared = (
+  now: () => number = () => 1_800_000_000_000,
+): SharedApi & { jobs: SharedJob[] } => {
+  type Job = { -readonly [K in keyof SharedJob]: SharedJob[K] } & {
+    copies: SharedCopy[];
+  };
+  const jobs: Job[] = [];
+  let serial = 0;
+  let rev = 0;
+
+  const counted = new Set(['claimed', 'queued', 'printing', 'done', 'failed']);
+  const view = (): SharedQueue => {
+    rev += 1;
+    for (const job of jobs) {
+      job.remaining =
+        job.state === 'open'
+          ? Math.max(
+              0,
+              job.quantity -
+                job.copies.filter((copy) => counted.has(copy.state)).length,
+            )
+          : 0;
+    }
+
+    return {
+      rev,
+      jobs: jobs.map((job) => ({ ...job, copies: [...job.copies] })),
+    };
+  };
+  const find = (id: string): Job => {
+    const job = jobs.find((other) => other.id === id);
+    if (job === undefined) {
+      throw refusal('JOB_NOT_FOUND');
+    }
+
+    return job;
+  };
+  const stamp = (): string => new Date(now()).toISOString();
 
   return {
-    get: (key) => held.get(key),
-    set: (key, value) => {
-      held.set(key, value);
+    jobs,
+    read: () => Promise.resolve(view()),
+    addJob: (sent) => {
+      serial += 1;
+      const id = `job-${String(serial)}`;
+      jobs.push({
+        id,
+        ...sent,
+        state: 'open',
+        created_by: 'user:ada',
+        created_at: stamp(),
+        copies: [],
+        remaining: sent.quantity,
+      });
+
+      return Promise.resolve({ ...view(), job_id: id });
+    },
+    setQuantity: (id, quantity) => {
+      const job = find(id);
+      if (
+        quantity < job.copies.filter((copy) => counted.has(copy.state)).length
+      ) {
+        return Promise.reject(refusal('INVALID'));
+      }
+
+      job.quantity = quantity;
+
+      return Promise.resolve(view());
+    },
+    move: (id, position) => {
+      const at = jobs.indexOf(find(id));
+      const [job] = jobs.splice(at, 1);
+      if (job !== undefined) {
+        jobs.splice(position, 0, job);
+      }
+
+      return Promise.resolve(view());
+    },
+    cancel: (id) => {
+      find(id).state = 'cancelled';
+
+      return Promise.resolve(view());
+    },
+    remove: (id) => {
+      jobs.splice(jobs.indexOf(find(id)), 1);
+
+      return Promise.resolve(view());
+    },
+    claim: (id, device, printer) => {
+      const job = find(id);
+      view();
+      if (job.state !== 'open' || job.remaining === 0) {
+        return Promise.reject(refusal('NOTHING_LEFT'));
+      }
+
+      const taken = jobs.some((other) =>
+        other.copies.some(
+          (copy) =>
+            copy.device === device &&
+            (copy.state === 'claimed' || copy.state === 'queued'),
+        ),
+      );
+      if (taken) {
+        return Promise.reject(refusal('PRINTER_TAKEN'));
+      }
+
+      serial += 1;
+      const copy: SharedCopy = {
+        id: `copy-${String(serial)}`,
+        device,
+        printer,
+        state: 'claimed',
+        by: 'user:ada',
+        updated_at: stamp(),
+      };
+      job.copies.push(copy);
+
+      return Promise.resolve({ ...view(), copy });
+    },
+    setCopy: (id, copyId, change) => {
+      const job = find(id);
+      const at = job.copies.findIndex((copy) => copy.id === copyId);
+      const held = job.copies[at];
+      if (held === undefined) {
+        return Promise.reject(refusal('COPY_NOT_FOUND'));
+      }
+
+      job.copies[at] = { ...held, ...change, updated_at: stamp() };
+
+      return Promise.resolve(view());
     },
   };
 };

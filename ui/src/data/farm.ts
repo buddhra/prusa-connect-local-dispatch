@@ -3,9 +3,8 @@
 import { ApiError, type PrusaConnect } from '@prusa/connect';
 
 import { byName, secondsInName } from '../domain/filename';
-import type { EntryView, JobCopy } from '../domain/jobs';
 import type { Candidate, FilePresence } from '../domain/plan';
-import type { Board, Queue, QueueApi } from './queue';
+import type { Board, Queue } from './queue';
 
 /** One printer of the fleet. */
 export interface Printer {
@@ -319,27 +318,59 @@ export const presenceOf = async (
 const queueOf = (board: Board, device: string): Queue | undefined =>
   (board.queues ?? []).find((queue) => queue.device_id === device);
 
+/** The picked file, as the plan needs it. */
+export interface PlannedFile {
+  readonly path: string;
+  readonly size: number;
+  readonly model: string;
+  readonly estimatedSeconds?: number;
+}
+
+export interface CandidateOptions {
+  /** The printers the shared queue reserved for a copy that has not started. */
+  readonly reserved?: ReadonlySet<string>;
+  /**
+   * Ask every connected printer about the file, as the preview does. Without
+   * it only a printer that could take a copy now is asked.
+   */
+  readonly askAll?: boolean;
+  readonly waits?: Waits;
+  readonly signal?: AbortSignal;
+}
+
 /**
  * Every printer as the plan sees it: the fleet, the queues, and whether each
- * printer holds the picked file.
+ * printer holds the file.
  */
 export const readCandidates = async (
   fleet: FleetApi,
-  queues: QueueApi,
+  board: Board,
   printers: readonly Printer[],
-  file: Pick<FarmFile, 'path' | 'size' | 'estimatedSeconds'>,
-  waits: Waits = DEFAULT_WAITS,
-  signal?: AbortSignal,
-): Promise<Candidate[]> => {
-  const board = await queues.readBoard(signal);
-
-  return pooled(printers, WIDTH, async (printer): Promise<Candidate> => {
+  file: PlannedFile,
+  options: CandidateOptions = {},
+): Promise<Candidate[]> =>
+  pooled(printers, WIDTH, async (printer): Promise<Candidate> => {
     const queue = queueOf(board, printer.id);
     const entries = queue?.entries ?? [];
+    const hasWaiting =
+      options.reserved?.has(printer.id) === true ||
+      entries.some(
+        (entry) => entry.state === 'waiting' || entry.state === 'sending',
+      );
+    const worthAsking =
+      options.askAll === true ||
+      (!hasWaiting && printer.model.toLowerCase() === file.model.toLowerCase());
     // A printer that is away is not asked: its listing is forgotten.
-    const { presence } = printer.connected
-      ? await presenceOf(fleet, printer.id, file, waits, signal)
-      : { presence: 'unknown' as const };
+    const { presence } =
+      printer.connected && worthAsking
+        ? await presenceOf(
+            fleet,
+            printer.id,
+            file,
+            options.waits,
+            options.signal,
+          )
+        : { presence: 'unknown' as const };
     const waiting = entries.reduce(
       (sum, entry) =>
         entry.state === 'waiting'
@@ -360,15 +391,11 @@ export const readCandidates = async (
       errors: printer.errors,
       mayChange: queue?.may_change ?? false,
       queued: entries.length,
-      maxWaiting: queue?.limits.max_waiting ?? 0,
+      hasWaiting,
       loadSeconds: (queue?.remaining_seconds ?? 0) + waiting,
-      alreadyQueued: entries.some(
-        (entry) => entry.path === file.path && (entry.storage ?? '') === '',
-      ),
       file: presence,
     };
   });
-};
 
 /** The code a refusal carries, or a word for a failure that has none. */
 export const codeOf = (err: unknown): string => {
@@ -377,88 +404,4 @@ export const codeOf = (err: unknown): string => {
   }
 
   return 'NETWORK';
-};
-
-/**
- * Puts one copy on each printer's queue. A refusal on one printer does not
- * stop the others: each printer answers for itself.
- */
-export const send = async (
-  queues: QueueApi,
-  chosen: readonly Pick<Candidate, 'deviceId' | 'name'>[],
-  path: string,
-  signal?: AbortSignal,
-): Promise<JobCopy[]> =>
-  pooled(chosen, WIDTH, async (printer): Promise<JobCopy> => {
-    try {
-      const queue = await queues.addEntry(printer.deviceId, path, signal);
-      // The answer is the whole queue. The copy is the newest entry of that path.
-      const added = (queue.entries ?? [])
-        .filter((entry) => entry.path === path)
-        .sort((a, b) => b.added_at.localeCompare(a.added_at))[0];
-
-      return added === undefined
-        ? {
-            deviceId: printer.deviceId,
-            printer: printer.name,
-            refusal: 'NOT_QUEUED',
-          }
-        : {
-            deviceId: printer.deviceId,
-            printer: printer.name,
-            entryId: added.id,
-          };
-    } catch (err) {
-      if (signal?.aborted === true) {
-        throw err;
-      }
-
-      return {
-        deviceId: printer.deviceId,
-        printer: printer.name,
-        refusal: codeOf(err),
-      };
-    }
-  });
-
-/**
- * The queue entry behind each copy, by entry id. A copy the queues no longer
- * name is looked for in its printer's history, one request per printer.
- */
-export const readEntries = async (
-  queues: QueueApi,
-  copies: readonly JobCopy[],
-  signal?: AbortSignal,
-): Promise<Map<string, EntryView>> => {
-  const found = new Map<string, EntryView>();
-  const board = await queues.readBoard(signal);
-
-  for (const queue of board.queues ?? []) {
-    for (const entry of queue.entries ?? []) {
-      found.set(entry.id, entry);
-    }
-  }
-
-  const ended = new Set<string>();
-  for (const copy of copies) {
-    if (copy.entryId !== undefined && !found.has(copy.entryId)) {
-      ended.add(copy.deviceId);
-    }
-  }
-
-  await pooled([...ended], WIDTH, async (device) => {
-    try {
-      const history = await queues.readHistory(device, signal);
-      for (const entry of history.history ?? []) {
-        found.set(entry.id, entry);
-      }
-    } catch (err) {
-      if (signal?.aborted === true) {
-        throw err;
-      }
-      // A printer whose history cannot be read leaves its copies as gone.
-    }
-  });
-
-  return found;
 };

@@ -1,16 +1,23 @@
 # Send to farm
 
 A module for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect).
-An operator picks a print file that is already on the printers, types a
-quantity N, and presses **Send to farm**. One copy is queued on each of N
-suitable printers, through Prusa's **Print queue** module (`simple-queue`).
+It keeps **one farm queue that every operator shares**. An operator picks a
+print file that is already on the printers and types a quantity N. Each
+printer that can take the file gets one copy at once, through Prusa's **Print
+queue** module (`simple-queue`). The copies no printer can take yet wait in
+the farm queue and go out as printers become free.
 
-- It is a page in the browser and nothing else. There is no process and no
-  stored credential: every request is the signed-in person.
+- Everyone sees the same queue and may reorder it, change a job's quantity,
+  or cancel a job.
 - It prints the file **from the printer's own USB drive** (`usb/…`). It never
   copies a file to a printer and never deletes one.
-- It decides which printers get a copy. Print queue does the rest: the order,
-  the bed-clear rule, the start, and the history.
+- A printer holds one farm copy that has not started. The rest stays in the
+  farm queue, where order and quantity can still change.
+- It has two halves. A small process keeps the shared queue in one file. The
+  page plans and sends, as the signed-in person. No credential is stored.
+- **Waiting copies go out only while the page is open on somebody's screen.**
+  Print queue takes files from people only, so the process cannot send by
+  itself.
 
 Operators: read the [operator guide](docs/operator-guide.md).
 Design and open decisions: [docs/design.md](docs/design.md).
@@ -22,7 +29,7 @@ What was checked before building: [docs/spike-2026-12-02.md](docs/spike-2026-12-
 |---|---|
 | Prusa Connect Local | 0.1.0-beta.2 or newer |
 | Print queue | `simple-queue` 0.1.1 or newer, installed and switched on. Send to farm refuses to install without it |
-| the person | may operate the printers and may use Print queue. An administrator may do both |
+| the person | may operate the printers, and may use Print queue and Send to farm. An administrator may do all three |
 | the files | already on each printer's USB drive, at the same path on every printer of a type |
 
 ## Install on a server that runs inside Home Assistant
@@ -45,8 +52,8 @@ a server the Home Assistant integration manages.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.1.0",
-     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.1.0/dispatch-0.1.0.tar.gz",
+     "version": "0.2.0",
+     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.2.0/dispatch-0.2.0.tar.gz",
      "sha256": "<the 64 hex digits>",
      "approve": true
    }
@@ -65,8 +72,8 @@ repository has to be public for this, or use way B.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.1.0",
-     "from": "/config/prusa_connect/dispatch-0.1.0.tar.gz",
+     "version": "0.2.0",
+     "from": "/config/prusa_connect/dispatch-0.2.0.tar.gz",
      "approve": true
    }
    ```
@@ -79,14 +86,18 @@ where the integration mounts `/config`.
 Where the `prusa-connect` binary can be run, the same install is:
 
 ```bash
-prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.1.0 -from dispatch-0.1.0.tar.gz -approve
+prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.2.0 -from dispatch-0.2.0.tar.gz -approve
 ```
 
 ### Update and remove
 
 Installing a newer version over the old one is the update. Remove it on the
 Extensions page, or with `prusa-connect module remove dispatch`. Removing it
-leaves every queue as it is.
+leaves every printer's queue as it is, and keeps the farm queue's file in the
+module's data directory.
+
+With `approve`, the install grants the module one data directory, which is
+where the farm queue is kept. It asks for no permission on any printer.
 
 ## Set up the printers
 
@@ -97,6 +108,9 @@ leaves every queue as it is.
 - **Starting by itself.** Send to farm only queues. Whether a printer starts
   the next file when its bed is marked clear is Print queue's per-printer
   switch, *Let the queue start the next file by itself*.
+- **Who may use it.** Reading the queue takes the right to view the module,
+  and every change takes the right to operate it. The server decides both,
+  the same way it does for Print queue.
 
 ## Develop
 
@@ -105,6 +119,10 @@ are not on npm yet. `PRUSA_CONNECT_REF` names the commit.
 
 ```bash
 sh scripts/setup-checkout.sh
+```
+
+```bash
+go test .
 ```
 
 ```bash
@@ -118,8 +136,9 @@ sh scripts/release.sh
 | command | does |
 |---|---|
 | `sh scripts/setup-checkout.sh` | clones Prusa Connect into `.prusa-connect` and builds its two packages. `CHECKOUT=/path` links one you already have |
-| `pnpm run check` in `ui/` | lint, format check, type-check and tests |
-| `sh scripts/release.sh` | the same checks, then `release/dispatch-<version>.tar.gz` and its SHA-256 |
+| `go test .` | the tests of the process: the queue's rules and its routes |
+| `pnpm run check` in `ui/` | lint, format check, type-check and tests of the page |
+| `sh scripts/release.sh` | every check of both halves, then `release/dispatch-<version>.tar.gz` and its SHA-256, with binaries for linux amd64 and arm64 |
 | `sh install.sh` | builds and installs into a demo server of the checkout (needs Go) |
 
 To try it with simulated printers, run `make demo` in the checkout, install
@@ -128,7 +147,8 @@ Print queue and this module from the Extensions page or with
 
 ### Release
 
-1. Set `version:` in `module.yaml` and `ui/package.json`, and add the changes
+1. Set the version in `module.yaml`, `main.go`, `openapi.json` and
+   `ui/package.json`, and add the changes
    to `CHANGELOG.md`.
 2. Push a tag `v<version>`. The `release` workflow checks, builds and attaches
    the archive and its SHA-256 to a GitHub release.
@@ -141,12 +161,15 @@ that has a checkout and upload the two files by hand.
 
 | path | purpose |
 |---|---|
-| `module.yaml` | the manifest: an `asset` module with one page, which requires Print queue |
-| `ui/src/domain/` | the rules, with no network: file names, the plan, job status |
-| `ui/src/data/` | the requests: the fleet, each printer's files, Print queue's routes |
+| `module.yaml` | the manifest: a process and a page, which require Print queue and a data directory |
+| `queue.go` | the shared queue: its rules, and the file it is kept in |
+| `routes.go`, `faults.go`, `openapi.json` | the routes of the process, their refusal codes and their description |
+| `ui/src/domain/` | the rules of the page, with no network: file names and the plan |
+| `ui/src/data/dispatch.ts` | the dispatcher: records what copies are doing and gives waiting copies to free printers |
+| `ui/src/data/` | the requests: the fleet, each printer's files, Print queue's routes, the shared queue's routes |
 | `ui/src/farm-state.svelte.ts` | the page's state and its actions |
 | `ui/src/page.svelte` | the page |
-| `ui/src/test/fakes.ts` | a farm in memory the tests run against |
+| `ui/src/test/fakes.ts` | a farm and a shared queue in memory the tests run against |
 
 ## Licence
 

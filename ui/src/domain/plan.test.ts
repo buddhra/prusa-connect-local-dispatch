@@ -14,9 +14,8 @@ const candidate = (name: string, more: Partial<Candidate> = {}): Candidate => ({
   errors: [],
   mayChange: true,
   queued: 0,
-  maxWaiting: 30,
   loadSeconds: 0,
-  alreadyQueued: false,
+  hasWaiting: false,
   file: 'present',
   ...more,
 });
@@ -33,8 +32,8 @@ describe('who may get a copy', () => {
     [{ errors: ['awaiting_operator'] }, 'blocked'],
     [{ state: 'ATTENTION' }, 'blocked'],
     [{ mayChange: false }, 'no_permission'],
-    [{ alreadyQueued: true }, 'already_queued'],
-    [{ queued: 30 }, 'queue_full'],
+    [{ hasWaiting: true }, 'has_waiting'],
+    [{ hasWaiting: true, file: 'unknown' as const }, 'has_waiting'],
   ])('refuses %j as %s', (more, reason) => {
     expect(refusalOf(candidate('401', more), 'MK4S')).toBe(reason);
   });
@@ -84,7 +83,7 @@ describe('the plan', () => {
     );
   });
 
-  it('leaves out a printer that already has its copy', () => {
+  it('leaves out a printer the caller names', () => {
     const plan = makePlan([candidate('401'), candidate('402')], 'MK4S', 2, [
       'id-401',
     ]);

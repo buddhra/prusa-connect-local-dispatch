@@ -1,0 +1,590 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "dispatch",
+    "version": "0.2.0",
+    "description": "The shared queue of farm jobs. Every path is relative to the mount the host assigns, and the host serves this document rebased under it at <mount>/openapi.json. A refusal is a problem document whose code is one of faults.go."
+  },
+  "paths": {
+    "/queue": {
+      "get": {
+        "operationId": "read-queue",
+        "summary": "The shared queue",
+        "description": "Every job in the order it is served, with its copies and how many copies no printer has yet. The host takes view_resource on the module's instance before this is called.",
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs": {
+      "post": {
+        "operationId": "add-job",
+        "summary": "Add a job to the end of the queue",
+        "description": "A job is one file that is already on the printers, and how many copies of it to print. The host takes operate_resource on the module's instance before this is called.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewJob"
+              }
+            }
+          },
+          "description": "The job."
+        },
+        "responses": {
+          "201": {
+            "description": "The queue with the new job, and the job's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Added"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job}": {
+      "parameters": [
+        {
+          "name": "job",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The job's id."
+        }
+      ],
+      "patch": {
+        "operationId": "set-quantity",
+        "summary": "Change how many copies a job is for",
+        "description": "The quantity cannot go below the copies that already have a printer. The host takes operate_resource on the module's instance before this is called.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "description": "The new quantity, from 1 to 1000."
+                  }
+                },
+                "required": [
+                  "quantity"
+                ]
+              }
+            }
+          },
+          "description": "The quantity."
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "remove-job",
+        "summary": "Take a job off the list",
+        "description": "A job with copies still on printers is refused with JOB_BUSY. The host takes operate_resource on the module's instance before this is called.",
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job}/move": {
+      "parameters": [
+        {
+          "name": "job",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The job's id."
+        }
+      ],
+      "post": {
+        "operationId": "move-job",
+        "summary": "Move a job in the queue",
+        "description": "Position 0 is the job served first. The host takes operate_resource on the module's instance before this is called.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "integer",
+                    "description": "The new place in the queue."
+                  }
+                },
+                "required": [
+                  "position"
+                ]
+              }
+            }
+          },
+          "description": "The position."
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job}/cancel": {
+      "parameters": [
+        {
+          "name": "job",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The job's id."
+        }
+      ],
+      "post": {
+        "operationId": "cancel-job",
+        "summary": "Cancel a job",
+        "description": "No further copy of the job is given a printer. Copies already on printers stay there until a person removes them. The host takes operate_resource on the module's instance before this is called.",
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job}/copies": {
+      "parameters": [
+        {
+          "name": "job",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The job's id."
+        }
+      ],
+      "post": {
+        "operationId": "claim-copy",
+        "summary": "Reserve a printer for one copy",
+        "description": "Refused with NOTHING_LEFT when every copy has a printer, and with PRINTER_TAKEN when the printer holds a copy of any job that has not started. A reservation nobody settles is given back after two minutes. The host takes operate_resource on the module's instance before this is called.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "description": "The printer's id."
+                  },
+                  "printer": {
+                    "type": "string",
+                    "description": "The printer's name, for people to read."
+                  }
+                },
+                "required": [
+                  "device"
+                ]
+              }
+            }
+          },
+          "description": "The printer."
+        },
+        "responses": {
+          "201": {
+            "description": "The queue, and the reserved copy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claimed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job}/copies/{copy}": {
+      "parameters": [
+        {
+          "name": "job",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The job's id."
+        },
+        {
+          "name": "copy",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The copy's id."
+        }
+      ],
+      "patch": {
+        "operationId": "set-copy",
+        "summary": "Say what became of a copy",
+        "description": "A page reads the copy's entry in the printer's Print queue and records it here. The host takes operate_resource on the module's instance before this is called.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyChange"
+              }
+            }
+          },
+          "description": "The copy's state."
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Copy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The copy's id."
+          },
+          "device": {
+            "type": "string",
+            "description": "The printer's id."
+          },
+          "printer": {
+            "type": "string",
+            "description": "The printer's name."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "claimed",
+              "queued",
+              "printing",
+              "done",
+              "failed",
+              "refused",
+              "gone"
+            ],
+            "description": "What the copy is doing."
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "The id of the entry in the printer's Print queue."
+          },
+          "refusal": {
+            "type": "string",
+            "description": "The code the Print queue refused the copy with."
+          },
+          "by": {
+            "type": "string",
+            "description": "Who reserved the printer."
+          },
+          "claimed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the printer was reserved."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the state last changed."
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "printer",
+          "state",
+          "by",
+          "claimed_at",
+          "updated_at"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The job's id."
+          },
+          "path": {
+            "type": "string",
+            "description": "The file on the printer, such as usb/a.bgcode."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file's name."
+          },
+          "size": {
+            "type": "integer",
+            "description": "The file's size in bytes. A printer holds the file only at this size."
+          },
+          "model": {
+            "type": "string",
+            "description": "The printer type the file is for."
+          },
+          "tag": {
+            "type": "string",
+            "description": "Only printers that carry this tag get a copy."
+          },
+          "quantity": {
+            "type": "integer",
+            "description": "How many copies the job is for."
+          },
+          "estimated_seconds": {
+            "type": "integer",
+            "description": "How long one copy prints."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "cancelled"
+            ],
+            "description": "Whether further copies are given printers."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who added the job."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the job was added."
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Copy"
+            },
+            "description": "The copies that have or had a printer."
+          },
+          "remaining": {
+            "type": "integer",
+            "description": "How many copies no printer has yet."
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "name",
+          "size",
+          "model",
+          "quantity",
+          "state",
+          "created_by",
+          "created_at",
+          "copies",
+          "remaining"
+        ]
+      },
+      "Queue": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "description": "Grows by one on every change."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "The jobs in the order they are served."
+          }
+        },
+        "required": [
+          "rev",
+          "jobs"
+        ]
+      },
+      "Added": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "description": "Grows by one on every change."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "The jobs in the order they are served."
+          },
+          "job_id": {
+            "type": "string",
+            "description": "The id of the job that was added."
+          }
+        },
+        "required": [
+          "rev",
+          "jobs",
+          "job_id"
+        ]
+      },
+      "Claimed": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "description": "Grows by one on every change."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "The jobs in the order they are served."
+          },
+          "copy": {
+            "$ref": "#/components/schemas/Copy"
+          }
+        },
+        "required": [
+          "rev",
+          "jobs",
+          "copy"
+        ]
+      },
+      "NewJob": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file on the printer, such as usb/a.bgcode."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file's name."
+          },
+          "size": {
+            "type": "integer",
+            "description": "The file's size in bytes."
+          },
+          "model": {
+            "type": "string",
+            "description": "The printer type the file is for."
+          },
+          "tag": {
+            "type": "string",
+            "description": "Only printers that carry this tag get a copy."
+          },
+          "quantity": {
+            "type": "integer",
+            "description": "How many copies, from 1 to 1000."
+          },
+          "estimated_seconds": {
+            "type": "integer",
+            "description": "How long one copy prints."
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "size",
+          "model",
+          "quantity"
+        ]
+      },
+      "CopyChange": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "printing",
+              "done",
+              "failed",
+              "refused",
+              "gone"
+            ],
+            "description": "What the copy is doing now."
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "The id of the entry in the printer's Print queue."
+          },
+          "refusal": {
+            "type": "string",
+            "description": "The code the Print queue refused the copy with."
+          }
+        },
+        "required": [
+          "state"
+        ]
+      }
+    }
+  }
+}

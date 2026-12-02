@@ -1,70 +1,65 @@
 # Send to farm: operator guide
 
-Send to farm prints one file on several printers, one copy per printer. You
-pick the file and the number. It picks the printers and shows you its plan
-before anything is sent.
+The farm queue is one list that every operator shares. You add a job: a file
+and how many copies. Printers that can take the file get one copy each at
+once. The rest wait in the farm queue and go out as printers become free.
 
-## 1. Pick a file
+**Keep this page open on at least one screen.** Waiting copies are only sent
+while somebody has the page open.
+
+## Add a job
 
 1. Open **Send to farm** in the sidebar.
-2. Pick the **printer type** (for example MK4S or XL).
+2. Under **Add a job**, pick the **printer type** (for example MK4S or XL).
 3. Click through the folders to the file. **Search this folder** narrows the
    list. The **On** column says how many printers of that type hold the file.
-4. Press **Pick** on the file.
+4. Press **Pick**, type the number of copies, and press **Preview the plan**.
 
 A file you promoted in the last few minutes may not show yet. Press **Read
-the printers again**.
+the printers again**. If one name shows as two rows with different sizes, the
+printers hold two versions: wait for the sync to finish.
 
-If one name shows as two rows with different sizes, the printers hold two
-versions. Wait for the sync to finish, then read the printers again.
-
-## 2. Set the quantity
-
-Type how many copies you want. Each copy goes to a different printer. Press
-**Preview the plan**.
-
-## 3. Check the plan
+## Check the plan
 
 Nothing is sent yet. The table shows every printer:
 
-- **Gets a copy**: this printer is chosen. Idle printers with an empty queue
-  come first, then the printers with the least work ahead.
-- **Starts at once**: this printer's bed is marked clear and its queue is
-  empty, so the print starts as soon as you send.
+- **Gets a copy now**: the printer takes a copy as soon as you send.
+- **Starts at once**: its bed is marked clear and its queue is empty, so the
+  print starts as soon as you send.
 - **Not needed**: it could take a copy, but you asked for fewer.
-- Anything else is the reason the printer is left out, such as **File
-  missing**, **Needs attention** or **Not connected**.
+- Anything else is the reason it is left out, such as **File missing**,
+  **Already has a file waiting**, **Needs attention** or **Not connected**.
 
-If fewer printers can take the file than you asked for, a yellow box says how
-many copies have no printer. Only the copies that fit are sent.
+A blue box says how many copies will wait in the farm queue. Press **Send to
+farm** to add the job, or **Back** to change something.
 
-Press **Send to farm** to queue the copies, or **Back** to change something.
+## Work with the farm queue
 
-## 4. Read the result
+Each job shows its place, its counts, and its copies with their printers.
 
-Each printer shows **Added to its queue** or **Refused** with a code. A
-refusal on one printer does not stop the others. If any were refused, press
-**Plan the refused copies on other printers** and check that plan the same
-way.
+| you want to | do this |
+|---|---|
+| serve a job sooner or later | **Up** or **Down**. This changes which job gets the next free printer. Copies already on printers stay |
+| print more or fewer | change the number beside the job. It cannot go below the copies that already have a printer |
+| stop a job | **Cancel job**. Its waiting copies are taken off their printers. A copy that is printing finishes |
+| tidy up | **Remove from list** on a finished or cancelled job |
 
-## Follow the job
+What a copy shows:
 
-**Your farm jobs** at the bottom lists what you sent and what each copy is
-doing: Waiting, Sending, Printing, Done, or Failed.
-
-- **Blocked** means the printer could not start the file, most often because
-  the file was replaced by a newer version before its turn. That printer's
-  queue is stopped until someone acts. Press **Remove from queue**, then send
-  the current file again.
-- **Remove from queue** takes a waiting copy off its printer.
-- **Forget this job** only removes it from this list. The queues keep
-  whatever was queued.
+- **Waiting to start**: it is in the printer's Print queue.
+- **Printing**, **Done**.
+- **Failed or cancelled**: the print did not finish. It is not sent again by
+  itself. Raise the job's number to print another.
+- **Blocked**: the printer could not start the file, most often because the
+  file was replaced by a newer version. That printer's queue is stopped until
+  you press **Take off this printer**. The copy then goes to another printer.
+- **Refused**: the printer's queue did not take the copy. It is tried on
+  another printer.
 
 ## Good to know
 
-- A printer starts its next file when someone marks the bed clear and presses
-  Print, or by itself if that printer's Print queue switch allows it. Send to
-  farm does not change this.
+- A printer takes one farm copy at a time. It starts its next file when
+  someone marks the bed clear and presses Print, or by itself if that
+  printer's Print queue switch allows it.
 - A printer tagged `farm off` is never used.
-- The list shows your own jobs. To see everything on every printer, open
-  **Print queue**.
+- To see everything on one printer, open **Print queue**.

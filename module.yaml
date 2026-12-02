@@ -1,47 +1,46 @@
-# The manifest for a module that is one browser bundle and nothing else. There
-# is no process here, so there is no contract_major, no permissions block and
-# no OpenAPI fragment.
-#
-# `prusa-connect module add` reads it out of the release, writes one
-# declaration, and copies it into the bundle directory it installs, because
-# that is where the host reads the ui block from. The digest covers it there,
-# so the manifest the host reads is the one the install recorded.
+# The manifest of Send to farm. The module has two halves: a small process
+# that keeps the one queue of farm jobs every person shares, and a browser
+# bundle that draws the page and sends the copies to Print queue as the
+# person on the page.
 #
 # The namespace is absent on purpose. The host derives it from the repository
-# address the operator installed, so no module can name another module's
-# address. For this module that is com.github.aux.buddhra.prusa-connect-local-dispatch.
+# address the operator installed: com.github.aux.buddhra.prusa-connect-local-dispatch.
 
 name: dispatch
-# The one kind this module is declared under: a directory of files the host
-# verifies against a digest and serves, and never runs.
-kind: asset
-version: 0.1.0
-# The licence this module is released under. The marketplace shows it and
-# refuses a release without one. An SPDX identifier is the usual form.
+kind: sink
+version: 0.2.0
 license: MIT
-# What a marketplace card prints beside the name. The install copies these
-# into the declaration, so `GET /api/v1/resources` carries them.
 title: Send to farm
-summary: Pick a print file that is already on the printers, type a quantity, and queue one copy on each of that many printers through Print queue.
+summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each free printer gets one copy through Print queue.
 codeowner: buddhra
+
+# The wire major this process speaks, and the document that describes its routes.
+contract_major: 1
+openapi: openapi.json
+# One binary for each, named dispatch_<GOOS>_<GOARCH>.
+platforms:
+  - linux_amd64
+  - linux_arm64
+
 # Send to farm puts its copies on the queues Print queue keeps, so it does
 # nothing without that module.
 require:
   core: ">=0.1.0-beta.2"
   com.github.aux.prusa3d.simple-queue: ">=0.1.1"
 
+# The process keeps the shared queue in one file of its data directory. It
+# asks for no permission on any printer: it never talks to one.
+needs:
+  data: true
+  memory_mib: 32
+
 ui:
-  # The built bundle's entry, relative to the bundle root. The host serves it
-  # at /api/v1/modules/com.github.aux.buddhra.prusa-connect-local-dispatch/ui/ui/index.js.
+  # The built bundle's entry, relative to the bundle root.
   entry: ui/index.js
-  # The range of @prusa/connect-ui this bundle was built against. The app
-  # refuses a bundle its own version falls outside of.
+  # The range of @prusa/connect-ui this bundle was built against.
   library: ">=0.1.0 <1.0.0"
   contributes:
-    # The whole of what this bundle may register. A registration the block
-    # does not declare is refused at run time and the app drops this module.
-    # Every entry here has one `host.register` call behind it in
-    # ui/src/index.ts, and the generator wrote the pair from one answer.
+    # Every entry here has one `host.register` call behind it in ui/src/index.ts.
     pages:
       - path: dispatch
         title: Send to farm

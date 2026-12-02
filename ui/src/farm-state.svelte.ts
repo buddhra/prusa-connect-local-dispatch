@@ -1,6 +1,14 @@
-// The page's state: the fleet, the folder on screen, the picked file, the
-// plan and the jobs. A class, so the page and its tests hold one object
-// (svelte-5.md). Nothing is queued until `confirm` is called.
+// The page's state: the shared queue, the fleet, the folder on screen, the
+// picked file and the plan. A class, so the page and its tests hold one
+// object (svelte-5.md). Nothing is queued until `submit` is called.
+import {
+  dispatch,
+  type DispatchDeps,
+  entriesOf,
+  isBlocked,
+  reservedIn,
+  scopeOf,
+} from './data/dispatch';
 import {
   codeOf,
   DEFAULT_WAITS,
@@ -8,23 +16,17 @@ import {
   type FleetApi,
   type Printer,
   readCandidates,
-  readEntries,
   readTree,
-  send,
   type Tree,
   type Waits,
 } from './data/farm';
-import type { QueueApi } from './data/queue';
-import {
-  type EntryView,
-  type Job,
-  type JobCopy,
-  noEntries,
-  nowIso,
-  readJobs,
-  withJob,
-  withoutJob,
-} from './domain/jobs';
+import type { QueueApi, QueueEntry } from './data/queue';
+import type {
+  SharedApi,
+  SharedCopy,
+  SharedJob,
+  SharedQueue,
+} from './data/shared';
 import {
   type Candidate,
   isExcluded,
@@ -34,44 +36,43 @@ import {
   tagsOf,
 } from './domain/plan';
 
-/** What the page needs of the module's store. */
-export interface JobStore {
-  get(key: string): string | undefined;
-  set(key: string, value: string): void;
-  /**
-   * Resolves once the store has read what the server keeps. The host's store
-   * has it. Until then `get` answers only what this browser cached.
-   */
-  ready?(): Promise<void>;
-}
-
-const NO_ENTRIES: ReadonlyMap<string, EntryView> = noEntries();
-const JOBS_KEY = 'jobs';
 const ROOT = 'usb';
+const NO_ENTRIES: ReadonlyMap<string, QueueEntry> = noEntries();
+
+function noEntries(): ReadonlyMap<string, QueueEntry> {
+  return new Map();
+}
 
 export interface FarmOptions {
   readonly fleet: FleetApi;
   readonly queues: QueueApi;
-  readonly store: JobStore;
+  readonly shared: SharedApi;
   readonly waits?: Waits;
-  /** The moment a job is sent, as an ISO string. */
-  readonly now?: () => string;
-  readonly newId?: () => string;
+  /** Now, in milliseconds. */
+  readonly now?: () => number;
 }
 
-/** Where the person is: picking a file, reading the plan, or reading what was sent. */
-export type Step = 'pick' | 'preview' | 'sent';
+/** Where the person is: picking a file, or reading the plan. */
+export type Step = 'pick' | 'preview';
 
-const randomId = (): string =>
-  `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** What the last submit did, for the page to say. */
+export interface Submitted {
+  readonly name: string;
+  readonly quantity: number;
+  /** How many copies went to a printer at once. */
+  readonly sent: number;
+}
+
+/** What a copy shows as: its state, or blocked when its printer's queue is stopped at it. */
+export type CopyView = SharedCopy['state'] | 'blocked';
 
 export class FarmState {
   readonly #fleet: FleetApi;
   readonly #queues: QueueApi;
-  readonly #store: JobStore;
+  readonly #shared: SharedApi;
   readonly #waits: Waits;
-  readonly #now: () => string;
-  readonly #newId: () => string;
+  readonly #deps: DispatchDeps;
+  #passing = false;
 
   printers = $state<Printer[]>([]);
   model = $state('');
@@ -83,11 +84,11 @@ export class FarmState {
   quantity = $state(1);
   step = $state<Step>('pick');
   candidates = $state<Candidate[]>([]);
-  /** The printers that already got their copy of the job on screen. */
-  served = $state<string[]>([]);
-  job = $state<Job | undefined>(undefined);
-  jobs = $state<Job[]>([]);
-  entries = $state.raw<ReadonlyMap<string, EntryView>>(NO_ENTRIES);
+  /** The queue every person shares. */
+  shared = $state.raw<SharedQueue>({ rev: 0, jobs: [] });
+  /** The Print queue entries the last pass read, by id. */
+  entries = $state.raw<ReadonlyMap<string, QueueEntry>>(NO_ENTRIES);
+  submitted = $state<Submitted | undefined>(undefined);
   busy = $state(false);
   /** The code of the last failure, for the page to show. */
   fault = $state<string | undefined>(undefined);
@@ -95,10 +96,15 @@ export class FarmState {
   constructor(options: FarmOptions) {
     this.#fleet = options.fleet;
     this.#queues = options.queues;
-    this.#store = options.store;
+    this.#shared = options.shared;
     this.#waits = options.waits ?? DEFAULT_WAITS;
-    this.#now = options.now ?? nowIso;
-    this.#newId = options.newId ?? randomId;
+    this.#deps = {
+      fleet: options.fleet,
+      queues: options.queues,
+      shared: options.shared,
+      waits: this.#waits,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    };
   }
 
   /** The printer types of the fleet, each with how many printers it has. */
@@ -108,11 +114,7 @@ export class FarmState {
   readonly tags = $derived(tagsOf(this.printers, this.model));
 
   /** The printers a plan may reach: every printer, narrowed by the tag when one is picked. */
-  readonly inScope = $derived(
-    this.tag === ''
-      ? this.printers
-      : this.printers.filter((printer) => printer.tags.includes(this.tag)),
-  );
+  readonly inScope = $derived(scopeOf(this.printers, this.tag));
 
   /** The printers whose files the tree is read from. */
   readonly browsed = $derived(
@@ -143,16 +145,20 @@ export class FarmState {
     };
   });
 
-  /** The plan on screen. What `confirm` sends is its `chosen`, and nothing else. */
+  /** The plan on screen: who gets a copy at once when the job is added. */
   readonly plan = $derived<Plan>(
-    makePlan(this.candidates, this.model, this.quantity, this.served),
+    makePlan(this.candidates, this.model, this.quantity),
   );
 
-  /** How many copies of the job on screen a printer refused. */
-  readonly unsent = $derived(
-    (this.job?.copies ?? []).filter((copy) => copy.entryId === undefined)
-      .length,
-  );
+  /** The folders from the top of the tree to the one on screen. */
+  readonly trail = $derived.by(() => {
+    const parts = this.path.split('/');
+
+    return parts.map((name, index) => ({
+      name,
+      path: parts.slice(0, index + 1).join('/'),
+    }));
+  });
 
   async #guard(work: () => Promise<void>): Promise<void> {
     this.busy = true;
@@ -166,17 +172,8 @@ export class FarmState {
     }
   }
 
-  /** Reads the fleet, the stored jobs and the first folder. */
+  /** Reads the fleet and the first folder, and runs one pass over the queue. */
   async load(): Promise<void> {
-    // A job written before the store has answered would replace the jobs
-    // the server keeps, so the first read is waited for.
-    try {
-      await this.#store.ready?.();
-    } catch {
-      // The store keeps its own refusal. The jobs this browser cached still show.
-    }
-
-    this.jobs = readJobs(this.#store.get(JOBS_KEY));
     await this.#guard(async () => {
       this.printers = await this.#fleet.printers();
       if (!this.models.some((entry) => entry.model === this.model)) {
@@ -185,7 +182,7 @@ export class FarmState {
 
       await this.#read(false);
     });
-    await this.refreshJobs();
+    await this.pass();
   }
 
   async #read(refresh: boolean): Promise<void> {
@@ -196,6 +193,33 @@ export class FarmState {
       refresh,
       this.#waits,
     );
+  }
+
+  /**
+   * One pass of the dispatcher: what the copies are doing is recorded, and
+   * the copies that wait go to the printers that can take one now. Passes do
+   * not overlap: one asked for while another runs is dropped.
+   */
+  async pass(): Promise<number> {
+    if (this.#passing) {
+      return 0;
+    }
+
+    this.#passing = true;
+    try {
+      this.printers = await this.#fleet.printers();
+      const done = await dispatch(this.#deps, this.printers);
+      this.shared = done.queue;
+      this.entries = done.entries;
+
+      return done.sent;
+    } catch (err) {
+      this.fault = codeOf(err);
+
+      return 0;
+    } finally {
+      this.#passing = false;
+    }
   }
 
   /** Shows another printer type, from the top of its tree. */
@@ -223,131 +247,180 @@ export class FarmState {
     await this.#guard(() => this.#read(true));
   }
 
-  /** The folders from the top of the tree to the one on screen. */
-  readonly trail = $derived.by(() => {
-    const parts = this.path.split('/');
-
-    return parts.map((name, index) => ({
-      name,
-      path: parts.slice(0, index + 1).join('/'),
-    }));
-  });
-
   pick(file: FarmFile): void {
     this.picked = file;
-    this.quantity = Math.max(1, Math.min(this.quantity, file.holders.length));
+    this.submitted = undefined;
   }
 
-  /** Asks every printer about the picked file and shows the plan. Nothing is queued. */
+  /**
+   * Shows who would get a copy at once. The jobs already in the queue are
+   * served first, so the plan is what is left for this one. Nothing of the
+   * new job is queued.
+   */
   async preview(): Promise<void> {
     const file = this.picked;
     if (file === undefined) {
       return;
     }
 
+    await this.pass();
     await this.#guard(async () => {
+      const board = await this.#queues.readBoard();
       this.candidates = await readCandidates(
         this.#fleet,
-        this.#queues,
+        board,
         this.inScope,
-        file,
-        this.#waits,
+        {
+          path: file.path,
+          size: file.size,
+          model: this.model,
+          ...(file.estimatedSeconds === undefined
+            ? {}
+            : { estimatedSeconds: file.estimatedSeconds }),
+        },
+        { reserved: reservedIn(this.shared), askAll: true, waits: this.#waits },
       );
       this.step = 'preview';
     });
   }
 
-  /** Queues one copy on each printer the plan on screen chose. */
-  async confirm(): Promise<void> {
+  /** Adds the job to the end of the shared queue and runs a pass. */
+  async submit(): Promise<void> {
     const file = this.picked;
-    const chosen = this.plan.chosen;
-    if (file === undefined || chosen.length === 0) {
+    if (file === undefined) {
       return;
     }
 
+    const quantity = this.quantity;
+    const before = this.shared.rev;
     await this.#guard(async () => {
-      const copies = await send(this.#queues, chosen, file.path);
-      const earlier = this.job;
-      // Filling the rest replaces the refused copies with the new answers.
-      const kept: readonly JobCopy[] =
-        earlier?.copies.filter((copy) => copy.entryId !== undefined) ?? [];
-      const job: Job = {
-        id: earlier?.id ?? this.#newId(),
-        sentAt: earlier?.sentAt ?? this.#now(),
+      this.shared = await this.#shared.addJob({
         path: file.path,
         name: file.name,
         size: file.size,
-        quantity: earlier?.quantity ?? this.quantity,
-        copies: [...kept, ...copies],
-      };
-
-      this.job = job;
-      this.served = job.copies.map((copy) => copy.deviceId);
-      this.jobs = withJob(this.jobs, job);
-      this.#store.set(JOBS_KEY, JSON.stringify(this.jobs));
-      this.step = 'sent';
+        model: this.model,
+        quantity,
+        ...(this.tag === '' ? {} : { tag: this.tag }),
+        ...(file.estimatedSeconds === undefined
+          ? {}
+          : { estimated_seconds: file.estimatedSeconds }),
+      });
     });
-    await this.refreshJobs();
-  }
-
-  /** Plans the copies that were refused on other printers. Nothing is queued. */
-  async fillRest(): Promise<void> {
-    const missing = this.unsent;
-    if (missing === 0) {
+    // A refused add leaves the queue as it was, and the fault says why.
+    if (this.fault !== undefined || this.shared.rev === before) {
       return;
     }
 
-    this.quantity = missing;
-    await this.preview();
-  }
-
-  /** Back to the file list, with nothing picked. */
-  startOver(): void {
+    const sent = await this.pass();
+    this.submitted = { name: file.name, quantity, sent };
     this.step = 'pick';
     this.picked = undefined;
-    this.job = undefined;
-    this.served = [];
     this.candidates = [];
     this.quantity = 1;
   }
 
   /** Back from the plan to the file list, keeping the file. */
   back(): void {
-    this.step = this.job === undefined ? 'pick' : 'sent';
+    this.step = 'pick';
   }
 
-  /** Reads what every copy of every stored job is doing. */
-  async refreshJobs(): Promise<void> {
-    const copies = this.jobs.flatMap((job) => job.copies);
-    if (copies.length === 0) {
-      this.entries = NO_ENTRIES;
+  async #change(work: () => Promise<SharedQueue>): Promise<void> {
+    await this.#guard(async () => {
+      this.shared = await work();
+    });
+    await this.pass();
+  }
 
+  /** Changes how many copies a job is for. */
+  async setQuantity(job: SharedJob, quantity: number): Promise<void> {
+    await this.#change(() => this.#shared.setQuantity(job.id, quantity));
+  }
+
+  /** Moves a job one place up or down the queue. */
+  async move(job: SharedJob, by: -1 | 1): Promise<void> {
+    const at = this.shared.jobs.findIndex((other) => other.id === job.id);
+    const to = at + by;
+    if (at < 0 || to < 0 || to >= this.shared.jobs.length) {
       return;
     }
 
-    try {
-      this.entries = await readEntries(this.#queues, copies);
-    } catch (err) {
-      this.fault = codeOf(err);
-    }
+    await this.#change(() => this.#shared.move(job.id, to));
   }
 
-  /** Takes one waiting copy off its printer's queue. */
-  async removeCopy(copy: JobCopy): Promise<void> {
-    const entry = copy.entryId;
+  /**
+   * Cancels a job: no further copy gets a printer, and the copies that still
+   * wait are taken off their printers' queues. A copy that prints is left to
+   * print.
+   */
+  async cancel(job: SharedJob): Promise<void> {
+    await this.#guard(async () => {
+      let queue = await this.#shared.cancel(job.id);
+      const held = queue.jobs.find((other) => other.id === job.id);
+      // What the printers hold now decides, not what the last pass recorded:
+      // a copy that started meanwhile is left to print.
+      const entries = entriesOf(await this.#queues.readBoard());
+
+      for (const copy of held?.copies ?? []) {
+        const entry = entries.get(copy.entry_id ?? '');
+        if (copy.state === 'queued' && entry?.state === 'waiting') {
+          try {
+            await this.#queues.removeEntry(copy.device, entry.id);
+            queue = await this.#shared.setCopy(job.id, copy.id, {
+              state: 'gone',
+            });
+          } catch {
+            // The printer started the file meanwhile. The next pass records it.
+          }
+        }
+      }
+
+      this.shared = queue;
+    });
+    await this.pass();
+  }
+
+  /** Takes a finished or cancelled job off the list. */
+  async remove(job: SharedJob): Promise<void> {
+    await this.#change(() => this.#shared.remove(job.id));
+  }
+
+  /**
+   * Takes one waiting copy off its printer's queue. The copy then needs a
+   * printer again, and the next pass gives it one.
+   */
+  async removeCopy(job: SharedJob, copy: SharedCopy): Promise<void> {
+    const entry = copy.entry_id;
     if (entry === undefined) {
       return;
     }
 
     await this.#guard(async () => {
-      await this.#queues.removeEntry(copy.deviceId, entry);
+      await this.#queues.removeEntry(copy.device, entry);
+      this.shared = await this.#shared.setCopy(job.id, copy.id, {
+        state: 'gone',
+      });
     });
-    await this.refreshJobs();
+    await this.pass();
   }
 
-  /** Forgets a job. The queues keep whatever it queued. */
-  forget(id: string): void {
-    this.jobs = withoutJob(this.jobs, id);
-    this.#store.set(JOBS_KEY, JSON.stringify(this.jobs));
+  /** What a copy shows as. */
+  viewOf(copy: SharedCopy): CopyView {
+    return copy.state === 'queued' &&
+      isBlocked(this.entries.get(copy.entry_id ?? ''))
+      ? 'blocked'
+      : copy.state;
+  }
+
+  /** True when a job has no copy left to print and none on a printer. */
+  isFinished(job: SharedJob): boolean {
+    return (
+      (job.state === 'cancelled' || job.remaining === 0) &&
+      !job.copies.some(
+        (copy) =>
+          copy.state === 'claimed' ||
+          copy.state === 'queued' ||
+          copy.state === 'printing',
+      )
+    );
   }
 }

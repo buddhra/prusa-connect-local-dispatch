@@ -13,6 +13,8 @@
 #   - this module's dependencies are installed and the bundle is built. The
 #     build writes ui/dist, which is already the release layout: module.yaml
 #     at its root and the entry under ui/
+#   - this platform's binary is built into the release, under the name the
+#     host looks for
 #   - `module add` verifies the release, records its digest, and writes the
 #     declaration into a machine-owned overlay of this module's own
 #
@@ -112,6 +114,14 @@ if [ ! -f "$RELEASE/module.yaml" ] || [ ! -f "$RELEASE/ui/index.js" ]; then
 	echo "FAIL  ui/dist is missing module.yaml or ui/index.js, so there is nothing to install."
 	exit 1
 fi
+
+# The file name is <name>_<GOOS>_<GOARCH>, which is what the host looks for in
+# the directory the declaration points at. It goes into the release directory,
+# which the bundle's build clears first.
+step "the process half builds..."
+BINARY="${NAME}_$(go env GOOS)_$(go env GOARCH)$(go env GOEXE)"
+quietly go -C "$HERE" build -o "$RELEASE/$BINARY" .
+chmod +x "$RELEASE/$BINARY"
 
 # The operator's file. It names where the machine-owned overlay goes, where
 # modules are installed and where the authorization graph is, and nothing else.

@@ -28,9 +28,9 @@
 
   import { fleetOn } from './data/farm';
   import { queueOn } from './data/queue';
+  import { sharedOn, type SharedJob } from './data/shared';
   import { durationText, versionInName } from './domain/filename';
-  import { type CopyStatus, statusOf } from './domain/jobs';
-  import { FarmState } from './farm-state.svelte';
+  import { type CopyView, FarmState } from './farm-state.svelte';
   import { heldHost } from './host';
 
   const host = heldHost();
@@ -39,15 +39,16 @@
   const farm = new FarmState({
     fleet: fleetOn(host.client),
     queues: queueOn(host.client.transport),
-    store: host.store,
+    shared: sharedOn(host.client.transport, host.namespace),
   });
 
-  // The queues change while the page is open, so the jobs are read again.
-  const REFRESH_MS = 20_000;
+  // The dispatcher runs while this page is open: it records what the copies
+  // are doing and gives waiting copies to printers that became free.
+  const PASS_MS = 20_000;
 
   onMount(() => {
     void farm.load();
-    const timer = setInterval(() => void farm.refreshJobs(), REFRESH_MS);
+    const timer = setInterval(() => void farm.pass(), PASS_MS);
 
     return () => {
       clearInterval(timer);
@@ -55,11 +56,11 @@
   });
 
   const TONE: Record<
-    CopyStatus,
+    CopyView,
     'secondary' | 'info' | 'success' | 'destructive' | 'warning' | 'outline'
   > = {
-    waiting: 'secondary',
-    sending: 'info',
+    claimed: 'secondary',
+    queued: 'secondary',
     printing: 'info',
     done: 'success',
     failed: 'destructive',
@@ -67,6 +68,11 @@
     refused: 'destructive',
     gone: 'outline',
   };
+
+  const count = (job: SharedJob, ...states: string[]): number =>
+    job.copies.filter((copy) => states.includes(copy.state)).length;
+
+  const person = (subject: string): string => subject.replace(/^user:/u, '');
 
   type InputEvent = Event & { currentTarget: HTMLInputElement };
 
@@ -88,6 +94,170 @@
       <AlertTitle>{t('dispatch.fault.title')}</AlertTitle>
       <AlertDescription>
         {t('dispatch.fault.body', { code: farm.fault })}
+      </AlertDescription>
+    </Alert>
+  {/if}
+
+  <Card>
+    <CardHeader>
+      <CardTitle>{t('dispatch.queue.title')}</CardTitle>
+    </CardHeader>
+    <CardContent class="flex flex-col gap-4">
+      <p class="text-sm text-muted-foreground">{t('dispatch.queue.about')}</p>
+      {#if farm.shared.jobs.length === 0}
+        <p class="text-sm text-muted-foreground">{t('dispatch.queue.empty')}</p>
+      {/if}
+      {#each farm.shared.jobs as job, index (job.id)}
+        {@const finished = farm.isFinished(job)}
+        <section class="flex flex-col gap-2 border-t border-border pt-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex min-w-64 flex-1 flex-col">
+              <p class="text-sm font-medium break-all">
+                {t('dispatch.queue.heading', {
+                  place: index + 1,
+                  name: job.name,
+                })}
+                {#if job.state === 'cancelled'}
+                  <Badge variant="outline"
+                    >{t('dispatch.queue.cancelled')}</Badge
+                  >
+                {:else if finished}
+                  <Badge variant="success">{t('dispatch.queue.finished')}</Badge
+                  >
+                {/if}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                {t('dispatch.queue.counts', {
+                  model:
+                    job.tag === undefined
+                      ? job.model
+                      : `${job.model}, ${job.tag}`,
+                  quantity: job.quantity,
+                  done: count(job, 'done'),
+                  printing: count(job, 'printing'),
+                  staged: count(job, 'queued', 'claimed'),
+                  waiting: job.remaining,
+                  failed: count(job, 'failed'),
+                  by: person(job.created_by),
+                })}
+              </p>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              {#if job.state === 'open' && !finished}
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  disabled={farm.busy || index === 0}
+                  aria-label={t('dispatch.queue.up', { name: job.name })}
+                  onclick={() => void farm.move(job, -1)}
+                >
+                  {t('dispatch.queue.up_short')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  disabled={farm.busy || index === farm.shared.jobs.length - 1}
+                  aria-label={t('dispatch.queue.down', { name: job.name })}
+                  onclick={() => void farm.move(job, 1)}
+                >
+                  {t('dispatch.queue.down_short')}
+                </Button>
+                <div class="w-20">
+                  <Input
+                    type="number"
+                    min={Math.max(1, job.quantity - job.remaining)}
+                    step="1"
+                    size="sm"
+                    aria-label={t('dispatch.queue.quantity', {
+                      name: job.name,
+                    })}
+                    value={job.quantity}
+                    disabled={farm.busy}
+                    onchange={(event: InputEvent) => {
+                      const wanted = Math.floor(
+                        Number(event.currentTarget.value),
+                      );
+                      if (Number.isFinite(wanted) && wanted !== job.quantity) {
+                        void farm.setQuantity(job, wanted);
+                      }
+                    }}
+                  />
+                </div>
+              {/if}
+              {#if job.state === 'open' && !finished}
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  disabled={farm.busy}
+                  onclick={() => void farm.cancel(job)}
+                >
+                  {t('dispatch.queue.cancel')}
+                </Button>
+              {:else if finished}
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  disabled={farm.busy}
+                  onclick={() => void farm.remove(job)}
+                >
+                  {t('dispatch.queue.remove')}
+                </Button>
+              {/if}
+            </div>
+          </div>
+          {#if job.copies.length > 0}
+            <Table>
+              <TableBody>
+                {#each job.copies as copy (copy.id)}
+                  {@const view = farm.viewOf(copy)}
+                  <TableRow>
+                    <TableCell>{copy.printer}</TableCell>
+                    <TableCell>
+                      <Badge variant={TONE[view]}
+                        >{t(`dispatch.status.${view}`)}</Badge
+                      >
+                    </TableCell>
+                    <TableCell class="text-sm break-all text-muted-foreground">
+                      {#if view === 'refused'}
+                        {copy.refusal ?? ''}
+                      {:else if view === 'blocked'}
+                        {t('dispatch.queue.blocked', {
+                          detail:
+                            farm.entries.get(copy.entry_id ?? '')?.detail ?? '',
+                        })}
+                      {/if}
+                    </TableCell>
+                    <TableCell class="text-end">
+                      {#if view === 'blocked'}
+                        <Button
+                          variant="secondary"
+                          size="compact"
+                          disabled={farm.busy}
+                          onclick={() => void farm.removeCopy(job, copy)}
+                        >
+                          {t('dispatch.queue.unblock')}
+                        </Button>
+                      {/if}
+                    </TableCell>
+                  </TableRow>
+                {/each}
+              </TableBody>
+            </Table>
+          {/if}
+        </section>
+      {/each}
+    </CardContent>
+  </Card>
+
+  {#if farm.submitted !== undefined}
+    <Alert variant="success">
+      <AlertDescription>
+        {t('dispatch.submitted', {
+          name: farm.submitted.name,
+          quantity: farm.submitted.quantity,
+          sent: farm.submitted.sent,
+          waiting: farm.submitted.quantity - farm.submitted.sent,
+        })}
       </AlertDescription>
     </Alert>
   {/if}
@@ -315,21 +485,16 @@
         <p class="text-sm break-all">
           {t('dispatch.plan.summary', {
             file: farm.picked.name,
-            chosen: farm.plan.chosen.length,
+            now: farm.plan.chosen.length,
             wanted: farm.quantity,
           })}
         </p>
 
         {#if farm.plan.shortfall > 0}
-          <Alert variant="warning">
-            <AlertTitle>
-              {t('dispatch.plan.shortfall_title', {
-                count: farm.plan.shortfall,
-              })}
-            </AlertTitle>
-            <AlertDescription
-              >{t('dispatch.plan.shortfall_body')}</AlertDescription
-            >
+          <Alert variant="info">
+            <AlertDescription>
+              {t('dispatch.plan.waits', { count: farm.plan.shortfall })}
+            </AlertDescription>
           </Alert>
         {/if}
 
@@ -395,12 +560,9 @@
         </Table>
 
         <div class="flex flex-wrap gap-2">
-          <Button
-            disabled={farm.busy || farm.plan.chosen.length === 0}
-            onclick={() => void farm.confirm()}
-          >
+          <Button disabled={farm.busy} onclick={() => void farm.submit()}>
             {#if farm.busy}<Spinner size="sm" tone="inherit" />{/if}
-            {t('dispatch.plan.confirm', { count: farm.plan.chosen.length })}
+            {t('dispatch.plan.confirm', { count: farm.quantity })}
           </Button>
           <Button
             variant="secondary"
@@ -415,127 +577,4 @@
       </CardContent>
     </Card>
   {/if}
-
-  {#if farm.step === 'sent' && farm.job !== undefined}
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('dispatch.sent.title')}</CardTitle>
-      </CardHeader>
-      <CardContent class="flex flex-col gap-3">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('dispatch.col.printer')}</TableHead>
-              <TableHead>{t('dispatch.col.result')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {#each farm.job.copies as copy (copy.deviceId)}
-              <TableRow>
-                <TableCell>{copy.printer}</TableCell>
-                <TableCell>
-                  {#if copy.entryId === undefined}
-                    <Badge variant="destructive">
-                      {t('dispatch.sent.refused', { code: copy.refusal ?? '' })}
-                    </Badge>
-                  {:else}
-                    <Badge variant="success">{t('dispatch.sent.added')}</Badge>
-                  {/if}
-                </TableCell>
-              </TableRow>
-            {/each}
-          </TableBody>
-        </Table>
-
-        <div class="flex flex-wrap gap-2">
-          {#if farm.unsent > 0}
-            <Button disabled={farm.busy} onclick={() => void farm.fillRest()}>
-              {t('dispatch.sent.fill', { count: farm.unsent })}
-            </Button>
-          {/if}
-          <Button
-            variant="secondary"
-            onclick={() => {
-              farm.startOver();
-            }}
-          >
-            {t('dispatch.sent.again')}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  {/if}
-
-  <Card>
-    <CardHeader>
-      <CardTitle>{t('dispatch.jobs.title')}</CardTitle>
-    </CardHeader>
-    <CardContent class="flex flex-col gap-4">
-      {#if farm.jobs.length === 0}
-        <p class="text-sm text-muted-foreground">{t('dispatch.jobs.empty')}</p>
-      {/if}
-      {#each farm.jobs as job (job.id)}
-        <section class="flex flex-col gap-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-medium break-all">
-              {t('dispatch.jobs.heading', {
-                name: job.name,
-                count: job.quantity,
-                when: new Date(job.sentAt).toLocaleString(),
-              })}
-            </p>
-            <Button
-              variant="ghost"
-              size="compact"
-              onclick={() => {
-                farm.forget(job.id);
-              }}
-            >
-              {t('dispatch.jobs.forget')}
-            </Button>
-          </div>
-          <Table>
-            <TableBody>
-              {#each job.copies as copy (copy.deviceId)}
-                {@const entry =
-                  copy.entryId === undefined
-                    ? undefined
-                    : farm.entries.get(copy.entryId)}
-                {@const status = statusOf(copy, entry)}
-                <TableRow>
-                  <TableCell>{copy.printer}</TableCell>
-                  <TableCell>
-                    <Badge variant={TONE[status]}
-                      >{t(`dispatch.status.${status}`)}</Badge
-                    >
-                  </TableCell>
-                  <TableCell class="text-sm break-all text-muted-foreground">
-                    {#if status === 'refused'}
-                      {copy.refusal ?? ''}
-                    {:else if status === 'blocked'}
-                      {t('dispatch.jobs.blocked', {
-                        detail: entry?.detail ?? entry?.note ?? '',
-                      })}
-                    {/if}
-                  </TableCell>
-                  <TableCell class="text-end">
-                    {#if status === 'blocked' || status === 'waiting'}
-                      <Button
-                        variant="secondary"
-                        size="compact"
-                        disabled={farm.busy}
-                        onclick={() => void farm.removeCopy(copy)}
-                      >
-                        {t('dispatch.jobs.remove')}
-                      </Button>
-                    {/if}
-                  </TableCell>
-                </TableRow>
-              {/each}
-            </TableBody>
-          </Table>
-        </section>
-      {/each}
-    </CardContent>
-  </Card>
 </div>

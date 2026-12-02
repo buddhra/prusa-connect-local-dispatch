@@ -19,8 +19,7 @@ export type Refusal =
   | 'file_missing'
   | 'file_differs'
   | 'file_unknown'
-  | 'already_queued'
-  | 'queue_full';
+  | 'has_waiting';
 
 /** One printer as the plan sees it. */
 export interface Candidate {
@@ -39,13 +38,15 @@ export interface Candidate {
   readonly errors: readonly string[];
   /** False when the person may not change this printer's queue. */
   readonly mayChange: boolean;
-  /** How many files wait or run in the queue. */
+  /** How many files wait or run in the printer's Print queue. */
   readonly queued: number;
-  readonly maxWaiting: number;
+  /**
+   * True when the printer holds a file that has not started: one waits in its
+   * Print queue, or the shared queue reserved it for a copy.
+   */
+  readonly hasWaiting: boolean;
   /** The seconds of work ahead: the running print and the waiting files. */
   readonly loadSeconds: number;
-  /** True when the queue already holds the picked file. */
-  readonly alreadyQueued: boolean;
   readonly file: FilePresence;
 }
 
@@ -138,10 +139,6 @@ export const refusalOf = (
     return 'file_differs';
   }
 
-  if (candidate.file === 'unknown') {
-    return 'file_unknown';
-  }
-
   if (candidate.errors.length > 0 || BLOCKED_STATES.has(candidate.state)) {
     return 'blocked';
   }
@@ -150,12 +147,14 @@ export const refusalOf = (
     return 'no_permission';
   }
 
-  if (candidate.alreadyQueued) {
-    return 'already_queued';
+  // A printer takes one copy at a time. Everything else waits in the shared
+  // queue, where its order and its quantity can still change.
+  if (candidate.hasWaiting) {
+    return 'has_waiting';
   }
 
-  if (candidate.queued >= candidate.maxWaiting) {
-    return 'queue_full';
+  if (candidate.file === 'unknown') {
+    return 'file_unknown';
   }
 
   return undefined;
@@ -173,7 +172,7 @@ export const byRank = (a: Candidate, b: Candidate): number =>
 
 /**
  * One copy on each of the `quantity` best printers of `model`. A printer
- * named in `skip` is left out without a reason: it already has its copy.
+ * named in `skip` is left out without a reason.
  */
 export const makePlan = (
   candidates: readonly Candidate[],
