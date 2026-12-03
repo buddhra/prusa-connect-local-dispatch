@@ -18,6 +18,7 @@
     ListingSearchSummary,
     ListingSkeleton,
     PageHeader,
+    Progress,
     Select,
     SelectContent,
     SelectItem,
@@ -87,13 +88,17 @@
   // The dispatcher runs while this page is open: it records what the copies
   // are doing and gives waiting copies to printers that became free.
   const PASS_MS = 20_000;
+  const WATCH_MS = 5000;
 
   onMount(() => {
     void farm.load();
     const timer = setInterval(() => void farm.pass(), PASS_MS);
+    // An opened file follows its printers more closely than the queue does.
+    const watch = setInterval(() => void farm.refreshPicked(), WATCH_MS);
 
     return () => {
       clearInterval(timer);
+      clearInterval(watch);
     };
   });
 
@@ -154,6 +159,18 @@
       : t('dispatch.pick.search', { folder });
   };
 
+  // The quiet line of a file's card: its version, print time and size.
+  const lineOf = (file: ShownFile): string =>
+    [
+      versionInName(file.name),
+      file.estimatedSeconds === undefined
+        ? undefined
+        : durationText(file.estimatedSeconds),
+      sizeText(file.size),
+    ]
+      .filter((part) => part !== undefined)
+      .join(' · ');
+
   // What a file is, as labelled columns. A name that does not say a thing
   // shows a dash there.
   const NONE = '–';
@@ -212,6 +229,54 @@
     `${(bytes / 1_048_576).toFixed(1)} MB`;
 </script>
 
+<!-- A file in the list, drawn as the dashboard draws a printer: the type
+     small and grey with the filament chip beside it, the name in bold, one
+     quiet line of what the file is, and a thin bar of how many printers
+     hold it. The name is what a person looks for, so nothing else is bold. -->
+{#snippet fileCard(file: ShownFile)}
+  {@const folder = below(folderOf(file.path))}
+  {@const filament = filamentInName(file.name)}
+  <span class="flex w-full flex-col gap-1">
+    <span class="flex items-center justify-between gap-2">
+      <span class="font-mono text-xs text-muted-foreground">{file.model}</span>
+      {#if filament !== undefined}
+        <Badge variant="outline" mono>{filament}</Badge>
+      {/if}
+    </span>
+    <span class="text-sm font-semibold break-words" title={file.name}>
+      {titleInName(file.name)}
+    </span>
+    {#if folderOf(file.path) !== farm.path}
+      <span class="text-xs break-words text-muted-foreground">
+        {folder.replaceAll('/', ' / ')}
+      </span>
+    {/if}
+    <span class="font-mono text-xs break-words text-muted-foreground">
+      {lineOf(file)}
+    </span>
+    <span
+      class="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground"
+    >
+      <span>{t('dispatch.col.availability')}</span>
+      <span class="font-mono tabular-nums">
+        {t('dispatch.pick.holders_short', {
+          have: file.holders.length,
+          of: file.asked,
+        })}
+      </span>
+    </span>
+    <Progress
+      size="sm"
+      tone={file.holders.length === file.asked ? 'success' : 'muted'}
+      value={file.asked === 0 ? 0 : (file.holders.length / file.asked) * 100}
+      aria-label={t('dispatch.pick.holders', {
+        have: file.holders.length,
+        of: file.asked,
+      })}
+    />
+  </span>
+{/snippet}
+
 <!-- What a file is: its name, where it lies when that is not the folder on
      screen, and under it six labelled columns. -->
 {#snippet fileFacts(file: ShownFile, arrow: boolean)}
@@ -263,7 +328,9 @@
     </div>
     <div class="flex flex-wrap items-center justify-end gap-1">
       <Badge variant={stateVariant(printer.state)}>{printer.state}</Badge>
-      <Badge variant={tone}>{verdict}</Badge>
+      {#if verdict !== ''}
+        <Badge variant={tone}>{verdict}</Badge>
+      {/if}
     </div>
   </li>
 {/snippet}
@@ -631,7 +698,9 @@
                 {/each}
               </ul>
             {/if}
-            <ul class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+            <ul
+              class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+            >
               {#each farm.shown.files as file (`${file.model}:${file.path}:${String(file.size)}`)}
                 <li class="flex">
                   <!-- The whole card opens the file: quantity and printers
@@ -645,9 +714,7 @@
                     })}
                     onclick={() => void farm.pick(file)}
                   >
-                    <span class="flex w-full flex-col gap-2">
-                      {@render fileFacts(file, true)}
-                    </span>
+                    {@render fileCard(file)}
                   </Tile>
                 </li>
               {/each}
@@ -729,16 +796,13 @@
                 )}
               {/each}
               <!-- A ready printer the quantity does not reach. Before a
-                   quantity is set, that is every ready printer. -->
+                   quantity is set that is every ready printer, and its own
+                   READY state says all there is to say. -->
               {#each plan.spare as printer (printer.deviceId)}
                 {@render planRow(
                   printer,
-                  picked.quantity === 0 ? 'stateReady' : 'stateQuiet',
-                  t(
-                    picked.quantity === 0
-                      ? 'dispatch.plan.ready'
-                      : 'dispatch.plan.spare',
-                  ),
+                  'stateQuiet',
+                  picked.quantity === 0 ? '' : t('dispatch.plan.spare'),
                 )}
               {/each}
               {#each plan.refused as row (row.candidate.deviceId)}

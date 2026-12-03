@@ -380,6 +380,32 @@ describe('one opened file', () => {
     expect(state.pickedPlan).toBeUndefined();
   });
 
+  it('follows a printer that is marked ready while the file is open', async () => {
+    const { farm, state } = await opened(home());
+    farm.printers[0]!.ready = false;
+    const file = state.shown.files[0];
+    if (file === undefined) throw new Error('no file');
+    await state.pick(file);
+
+    expect(
+      state.pickedPlan?.refused.map((row) => [row.candidate.name, row.reason]),
+    ).toEqual([['MK4S1', 'not_ready']]);
+
+    const asked = farm.calls.length;
+    farm.printers[0]!.ready = true;
+    await state.refreshPicked();
+
+    expect(state.pickedPlan?.refused).toEqual([]);
+    expect(state.pickedPlan?.spare.map((spare) => spare.name)).toEqual([
+      'MK4S1',
+      'MK4S2',
+    ]);
+    // The printers are not asked about the file again.
+    expect(
+      farm.calls.slice(asked).filter((call) => call.startsWith('list ')),
+    ).toEqual([]);
+  });
+
   it('adds the job, closes the file and says what was sent', async () => {
     const { farm, state } = await opened(home());
     await send(state, 3);

@@ -407,6 +407,11 @@ export interface CandidateOptions {
    * it only a printer that could take a copy now is asked.
    */
   readonly askAll?: boolean;
+  /**
+   * What is already known about the file on each printer, by printer id. A
+   * printer named here is not asked again.
+   */
+  readonly known?: Readonly<Record<string, FilePresence>>;
   readonly waits?: Waits;
   readonly signal?: AbortSignal;
 }
@@ -438,8 +443,9 @@ export const readCandidates = async (
         entries.length === 0 &&
         printer.model.toLowerCase() === file.model.toLowerCase());
     // A printer that is away is not asked: its listing is forgotten.
+    const known = options.known?.[printer.id];
     const { presence } =
-      printer.connected && worthAsking
+      known === undefined && printer.connected && worthAsking
         ? await presenceOf(
             fleet,
             printer.id,
@@ -447,7 +453,7 @@ export const readCandidates = async (
             options.waits,
             options.signal,
           )
-        : { presence: 'unknown' as const };
+        : { presence: known ?? ('unknown' as const) };
     const waiting = entries.reduce(
       (sum, entry) =>
         entry.state === 'waiting'

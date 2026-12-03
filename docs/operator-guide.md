@@ -26,11 +26,12 @@ next print within about 20 seconds only if a page is open.
    below it. Under **All** it searches every printer type, and each file it
    finds says which type it is for. The first search takes a moment while
    the folders are read.
-4. Each file is a card with its name and six labelled columns: **Type**,
-   **Filament**, **Version**, **Time**, **Size** and **Availability**, which
-   is how many printers of that type hold this exact file. Filament and
-   version are read from the file's name, and show a dash when the name
-   does not say. Tap the card to open the file.
+4. Each file is a card, drawn like a printer on the Overview: the printer
+   type small and grey, the filament as a chip, the file's name in bold,
+   then a quiet line with its version, print time and size. **Loaded on**
+   and the bar under it say how many printers of that type hold this exact
+   file; the bar is green when all of them do. Tap the card to open the
+   file. The file's own screen shows the same details with labels.
 
 A file you promoted in the last few minutes may not show yet. Press
 **Refresh**. If one name shows as two rows with different sizes, the
@@ -52,8 +53,8 @@ The list gives way to the one file you tapped. Nothing is sent yet.
 
 What a printer shows:
 
-- **Ready**: shown before you set a quantity, on every printer that would
-  start a print at once.
+- **READY** alone: before you set a quantity, a printer that would start a
+  print at once shows only its own READY state.
 - **Print now**: the printer is free, its bed is marked clear and its queue
   is empty, so the print starts as soon as you add.
 - **Not ready**: the printer holds the file but is printing, has something
@@ -68,9 +69,10 @@ What a printer shows:
 - Anything else is the reason it is left out, such as **File missing**,
   **Already has a file waiting**, **Needs attention** or **Not connected**.
 
-A blue box says how many copies will wait in the queue. The printers are
-asked about the file once, when you open it: go back and open the file again
-to ask them again.
+A blue box says how many copies will wait in the queue. The list follows
+the printers while the file is open: a printer you mark ready shows as
+available within about five seconds. Which printers hold the file is asked
+once, when you open it.
 
 ## Work with the queue
 

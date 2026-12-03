@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.1
+
+- An opened file follows its printers: a printer marked ready shows as
+  available within about five seconds, without going back and opening the
+  file again. In 0.7.0 the list stayed as it was when the file was opened.
+- File cards are drawn like the printer cards on the Overview: the type
+  small and grey, the filament as a chip, the name in bold, one quiet line
+  of version, time and size, and a thin bar for how many printers hold the
+  file. The name is the only bold thing on a card, and more cards fit
+  across a wide screen. The labelled columns stay on the file's own screen.
+- The **Availability** column is named **Loaded on**: it counts the
+  printers that hold the file. A printer row names its filament as
+  "Filament: PETG", so "loaded" means one thing on the page.
+- Before a quantity is set, a printer that would start at once shows only
+  its own READY state. In 0.7.0 it read "Ready" twice.
+
 ## 0.7.0
 
 Labelled columns, and a clearer file screen.

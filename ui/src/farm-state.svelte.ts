@@ -592,34 +592,76 @@ export class FarmState {
 
     await this.pass();
     await this.#guard(async () => {
-      const board = await this.#queues.readBoard();
-      const candidates = await readCandidates(
-        this.#fleet,
-        board,
-        scopeOf(this.printers, wanted.tag).filter(
-          (printer) =>
-            printer.model.toLowerCase() === wanted.model.toLowerCase(),
-        ),
-        {
-          path: file.path,
-          size: file.size,
-          model: wanted.model,
-          ...(file.estimatedSeconds === undefined
-            ? {}
-            : { estimatedSeconds: file.estimatedSeconds }),
-        },
-        {
-          reserved: reservedIn(this.shared),
-          askAll: true,
-          waits: this.#waits,
-        },
-      );
+      const candidates = await this.#ask(wanted);
       // The person may have gone back, or opened another file, meanwhile.
       const now = this.picked;
       if (now !== undefined && itemKey(now) === key) {
         this.picked = { ...now, candidates };
       }
     });
+  }
+
+  /**
+   * The printers of a file's type as the plan sees them now. What is known
+   * about the file on a printer is kept, so only its state is read again.
+   */
+  async #ask(
+    wanted: Wanted,
+    known?: readonly Candidate[],
+  ): Promise<Candidate[]> {
+    const board = await this.#queues.readBoard();
+
+    return readCandidates(
+      this.#fleet,
+      board,
+      scopeOf(this.printers, wanted.tag).filter(
+        (printer) => printer.model.toLowerCase() === wanted.model.toLowerCase(),
+      ),
+      {
+        path: wanted.file.path,
+        size: wanted.file.size,
+        model: wanted.model,
+        ...(wanted.file.estimatedSeconds === undefined
+          ? {}
+          : { estimatedSeconds: wanted.file.estimatedSeconds }),
+      },
+      {
+        reserved: reservedIn(this.shared),
+        askAll: true,
+        waits: this.#waits,
+        ...(known === undefined
+          ? {}
+          : {
+              known: Object.fromEntries(
+                known.map((candidate) => [candidate.deviceId, candidate.file]),
+              ),
+            }),
+      },
+    );
+  }
+
+  /**
+   * Reads again what the printers of the opened file are doing, so a printer
+   * marked ready shows as ready without opening the file again. Which
+   * printers hold the file is kept from when it was opened. A failure
+   * leaves the list as it was.
+   */
+  async refreshPicked(): Promise<void> {
+    const before = this.picked;
+    if (before?.candidates === undefined || this.busy) {
+      return;
+    }
+
+    try {
+      this.printers = await this.#fleet.printers();
+      const candidates = await this.#ask(before, before.candidates);
+      const now = this.picked;
+      if (now?.candidates !== undefined && itemKey(now) === itemKey(before)) {
+        this.picked = { ...now, candidates };
+      }
+    } catch {
+      // The next turn reads again.
+    }
   }
 
   /** Sets how many copies of the opened file the person asks for. */

@@ -35,8 +35,8 @@ The file list only lists. Tapping a file's card opens that one file: its
 quantity, which starts at zero, and under it every printer of the file's
 type with what the plan does with it. A printer of another type is not
 asked and not shown. The printers are asked about the file once, when it is
-opened, and the plan is made again from those answers each time the
-quantity changes. **Dispatch** there adds the job. The page's state can
+opened. Their state and queues are read again every five seconds while the
+file is open, and the plan is made again from that and from the quantity. **Dispatch** there adds the job. The page's state can
 still plan several files in one go, in the order they were asked for, with a
 printer an earlier file takes shown to a later one as **Already has a file
 waiting**. The page does not offer that.

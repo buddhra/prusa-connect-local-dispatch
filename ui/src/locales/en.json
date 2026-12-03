@@ -37,7 +37,6 @@
   "dispatch.plan.spare": "Not needed",
   "dispatch.plan.confirm": "Dispatch {count}",
   "dispatch.plan.back": "Back to files",
-  "dispatch.plan.ready": "Ready",
   "dispatch.refusal.excluded": "Tagged farm off",
   "dispatch.refusal.other_type": "Another printer type",
   "dispatch.refusal.offline": "Not connected",
@@ -84,8 +83,9 @@
   "dispatch.col.version": "Version",
   "dispatch.col.time": "Time",
   "dispatch.col.size": "Size",
-  "dispatch.col.availability": "Availability",
+  "dispatch.col.availability": "Loaded on",
   "dispatch.refusal.other_filament": "Other filament",
-  "dispatch.plan.loaded": "Loaded: {materials}",
-  "dispatch.plan.loaded_none": "No filament reported"
+  "dispatch.plan.loaded": "Filament: {materials}",
+  "dispatch.plan.loaded_none": "No filament reported",
+  "dispatch.pick.holders_short": "{have} of {of}"
 }
