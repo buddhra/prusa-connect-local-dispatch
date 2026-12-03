@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.6
+
+- On a phone a row of the queue gives its name and counts the full width,
+  and its controls stand in one row under them.
+- **Up** and **Down** have a button's background, and the number in the
+  row's box is centred.
+
 ## 0.7.5
 
 - Each print is called a job on screen, where it was a copy. The docs call a

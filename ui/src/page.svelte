@@ -359,8 +359,12 @@
           <section
             class="flex flex-col gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex min-w-64 flex-1 flex-col">
+            <!-- On a phone the name and counts take the full width, and the
+                 controls stand in a row of their own under them. -->
+            <div
+              class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div class="flex min-w-0 flex-1 flex-col">
                 <p class="text-sm font-medium break-words">
                   {t('dispatch.queue.heading', {
                     place: index + 1,
@@ -395,7 +399,7 @@
               <div class="flex shrink-0 items-center gap-1">
                 {#if job.state === 'open' && !finished}
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="compact"
                     disabled={farm.busy || index === 0}
                     aria-label={t('dispatch.queue.up', { name: job.name })}
@@ -404,7 +408,7 @@
                     {t('dispatch.queue.up_short')}
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="compact"
                     disabled={farm.busy ||
                       index === farm.shared.jobs.length - 1}
@@ -413,12 +417,13 @@
                   >
                     {t('dispatch.queue.down_short')}
                   </Button>
-                  <div class="w-20">
+                  <div class="ms-auto w-20 sm:ms-0">
                     <Input
                       type="number"
                       min={Math.max(1, job.quantity - job.remaining)}
                       step="1"
                       size="sm"
+                      class="text-center tabular-nums"
                       aria-label={t('dispatch.queue.quantity', {
                         name: job.name,
                       })}

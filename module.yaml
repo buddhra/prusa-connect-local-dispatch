@@ -8,7 +8,7 @@
 
 name: dispatch
 kind: sink
-version: 0.7.5
+version: 0.7.6
 license: MIT
 title: Dispatch
 summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each ready printer gets one job through Print queue.
