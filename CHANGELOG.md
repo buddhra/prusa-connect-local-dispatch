@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.5
+
+- Each print is called a job on screen, where it was a copy. The docs call a
+  row of the queue, a file and its quantity, a batch. The row's button is
+  **Cancel**, where it was **Cancel job**.
+- The green note after adding is gone. The new row at the top of the queue
+  says the same.
+
 ## 0.7.4
 
 - On a wide screen an opened file shows two columns: the file, its quantity

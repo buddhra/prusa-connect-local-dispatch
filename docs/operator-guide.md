@@ -1,7 +1,7 @@
 # Dispatch: operator guide
 
-The queue is one list that every operator shares. You add jobs: a file and how
-many copies. Each printer that holds the file and is **ready** gets one copy,
+The queue is one list that every operator shares. You add batches: a file and how
+many jobs. Each printer that holds the file and is **ready** gets one job,
 and the print starts at once. The rest wait in the queue and go out as
 printers become ready.
 
@@ -10,7 +10,7 @@ clear: on the printer's screen, or with **Set ready** on its Queue tab.
 Nothing is put behind a running print or onto a printer whose bed is not
 marked clear.
 
-**Keep this page open on at least one screen.** Waiting copies are only sent
+**Keep this page open on at least one screen.** Waiting jobs are only sent
 while somebody has the page open, so a printer you mark ready starts its
 next print within about 20 seconds only if a page is open.
 
@@ -48,7 +48,7 @@ The list gives way to the one file you tapped. Nothing is sent yet.
    as you change the quantity. Printers of another type cannot print the
    file and are not listed. Under each name is the filament the printer
    says it has loaded.
-3. Press **Dispatch**, right under the quantity, to add the job. It is grey until you set a quantity. **Back to files**
+3. Press **Dispatch**, right under the quantity, to add the batch. It is grey until you set a quantity. **Back to files**
    leaves without adding anything.
 
 What a printer shows:
@@ -59,48 +59,48 @@ What a printer shows:
   is empty, so the print starts as soon as you add.
 - **Not ready**: the printer holds the file but is printing, has something
   in its queue, or its bed is not marked clear. It gets nothing now. A
-  waiting copy goes to it, or to another printer, once one is ready.
+  waiting job goes to it, or to another printer, once one is ready.
 - **Not needed**: it is ready, but you asked for fewer.
 - **Other filament**: the printer says it has another filament loaded than
   the one in the file's name, for example PLA for a PETG file. It gets no
-  copy until the right filament is loaded. A printer that reports no
+  job until the right filament is loaded. A printer that reports no
   filament is not held back by this, and neither is a file whose name does
   not say its filament. Colour is not checked.
 - Anything else is the reason it is left out, such as **File missing**,
   **Already has a file waiting**, **Needs attention** or **Not connected**.
 
-A blue box says how many copies will wait in the queue. The list follows
+A blue box says how many jobs will wait in the queue. The list follows
 the printers while the file is open: a printer you mark ready shows as
 available within about five seconds. Which printers hold the file is asked
 once, when you open it.
 
 ## Work with the queue
 
-Each job shows its place, its counts, and its copies with their printers.
+Each batch shows its place, its counts, and its jobs with their printers.
 
 | you want to | do this |
 |---|---|
-| serve a job sooner or later | **Up** or **Down**. This changes which job gets the next ready printer. Copies already on printers stay |
-| print more or fewer | change the number beside the job. It cannot go below the copies that already have a printer |
-| stop a job | **Cancel job**. Its waiting copies are taken off their printers. A copy that is printing finishes |
-| tidy up | **Remove from list** on a finished or cancelled job |
+| serve a batch sooner or later | **Up** or **Down**. This changes which batch gets the next ready printer. Jobs already on printers stay |
+| print more or fewer | change the number beside the batch. It cannot go below the jobs that already have a printer |
+| stop a batch | **Cancel**. Its waiting jobs are taken off their printers. A job that is printing finishes |
+| tidy up | **Remove from list** on a finished or cancelled batch |
 
-What a copy shows:
+What a job shows:
 
 - **Waiting to start**: it is in the printer's Print queue. This is rare
-  now: a copy goes only to a ready printer, which starts it at once.
+  now: a job goes only to a ready printer, which starts it at once.
 - **Printing**, **Done**.
 - **Failed or cancelled**: the print did not finish. It is not sent again by
-  itself. Raise the job's number to print another.
+  itself. Raise the batch's number to print another.
 - **Blocked**: the printer could not start the file, most often because the
   file was replaced by a newer version. That printer's queue is stopped until
-  you press **Take off this printer**. The copy then goes to another printer.
-- **Refused**: the printer's queue did not take the copy. It is tried on
+  you press **Take off this printer**. The job then goes to another printer.
+- **Refused**: the printer's queue did not take the job. It is tried on
   another printer.
 
 ## Good to know
 
-- A printer takes one farm copy at a time. It starts its next file when
+- A printer takes one farm job at a time. It starts its next file when
   someone marks the bed clear and presses Print, or by itself if that
   printer's Print queue switch allows it.
 - A printer tagged `farm off` is never used.

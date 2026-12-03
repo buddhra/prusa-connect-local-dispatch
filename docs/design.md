@@ -2,8 +2,8 @@
 
 ## What it is
 
-One farm queue, shared by every operator. A job is a file that is already on
-the printers and a quantity. The module gives each copy to a printer through
+One farm queue, shared by every operator. A batch is a file that is already on
+the printers and a quantity. The module gives each job to a printer through
 Print queue, naming the file on the printer's own USB drive. What was checked
 before building is in [spike-2026-12-02.md](spike-2026-12-02.md).
 
@@ -12,22 +12,22 @@ before building is in [spike-2026-12-02.md](spike-2026-12-02.md).
 | half | does | never does |
 |---|---|---|
 | the process (`queue.go`, `routes.go`) | keeps the farm queue in `queue.json` in the module's data directory, and enforces its rules under one lock | talk to a printer or to Print queue |
-| the page (`ui/`) | reads the printers' files, plans, adds copies to Print queue as the signed-in person, and records in the farm queue what each copy is doing | store a credential |
+| the page (`ui/`) | reads the printers' files, plans, adds jobs to Print queue as the signed-in person, and records in the farm queue what each job is doing | store a credential |
 
 The page does the sending because Print queue takes files from people only
-(`NOT_A_PERSON` for anything else). So **waiting copies go out only while the
+(`NOT_A_PERSON` for anything else). So **waiting jobs go out only while the
 page is open on somebody's screen.** Every open page runs a pass every 20
 seconds and after every change. A pass:
 
-1. reads Print queue and records what each copy is doing;
-2. goes through the jobs from the top, and for each job that still needs
-   printers, finds the printers that can take a copy now;
+1. reads Print queue and records what each job is doing;
+2. goes through the batches from the top, and for each batch that still needs
+   printers, finds the printers that can take a job now;
 3. for each such printer, reserves it in the farm queue, adds the file to its
    Print queue, and records the result.
 
 The reservation is what makes two pages safe: the process refuses a second
-copy for a printer that holds one that has not started, and a copy beyond a
-job's quantity. A reservation nobody settles is given back after two minutes.
+job for a printer that holds one that has not started, and a job beyond a
+batch's quantity. A reservation nobody settles is given back after two minutes.
 
 ## One file at a time
 
@@ -36,45 +36,45 @@ quantity, which starts at zero, and under it every printer of the file's
 type with what the plan does with it. A printer of another type is not
 asked and not shown. The printers are asked about the file once, when it is
 opened. Their state and queues are read again every five seconds while the
-file is open, and the plan is made again from that and from the quantity. **Dispatch** there adds the job. The page's state can
+file is open, and the plan is made again from that and from the quantity. **Dispatch** there adds the batch. The page's state can
 still plan several files in one go, in the order they were asked for, with a
 printer an earlier file takes shown to a later one as **Already has a file
 waiting**. The page does not offer that.
 
 ## Rules
 
-- Nothing of a new job is queued until the person presses **Dispatch** on
+- Nothing of a new batch is queued until the person presses **Dispatch** on
   the file's screen.
-- A copy goes **only to a printer that starts it at once**: the printer is
+- A job goes **only to a printer that starts it at once**: the printer is
   free, nothing is in its Print queue and its bed is marked clear (Print
   queue's `ready`). Nothing is put behind a running print or onto a printer
-  that is not marked ready. The copy stays in the farm queue, so it goes to
+  that is not marked ready. The job stays in the farm queue, so it goes to
   whichever printer is ready first and its order can still change.
-- A printer holds **one farm copy that has not started**. A printer with any
-  file waiting in its Print queue gets no copy.
-- A printer gets a copy only if it holds the exact file: the same path **and
+- A printer holds **one farm job that has not started**. A printer with any
+  file waiting in its Print queue gets no job.
+- A printer gets a job only if it holds the exact file: the same path **and
   the same size**, asked of the printer just before sending.
-- A printer of another model never gets a copy, even if it holds the path.
+- A printer of another model never gets a job, even if it holds the path.
 - A printer **known to hold another filament** than the file's name asks
-  for gets no copy. The file's filament is the part of its name after the
+  for gets no job. The file's filament is the part of its name after the
   layer height (`_0.2mm_PETG_`). The printer's is what the server holds
   about its tools (`tools.tools.N.material_package_instance`). On a printer
   with several tools one matching tool is enough, since the name does not
   say which tool prints. A printer that reports no filament, and a file
   that names none, are not judged. Colour is not known to either side.
-- Jobs are served from the top. Moving a job changes who gets the next free
-  printer. It does not move copies that are already on printers.
-- A job's quantity cannot go below the copies that already have a printer.
-- Cancelling a job stops further copies, and takes its waiting copies off
-  their printers. A copy that prints is left to print.
-- A copy the Print queue refused, or that left a Print queue without
-  printing, needs a printer again. A printer that refused a job is not offered
-  that job again for ten minutes.
+- Batches are served from the top. Moving a batch changes who gets the next free
+  printer. It does not move jobs that are already on printers.
+- A batch's quantity cannot go below the jobs that already have a printer.
+- Cancelling a batch stops further jobs, and takes its waiting jobs off
+  their printers. A job that prints is left to print.
+- A job the Print queue refused, or that left a Print queue without
+  printing, needs a printer again. A printer that refused a batch is not offered
+  that batch again for ten minutes.
 - **A failed or cancelled print is not sent again by itself.** It counts as one
-  of the job's copies and shows as failed. Raise the quantity to print another.
+  of the batch's jobs and shows as failed. Raise the quantity to print another.
 - The module never writes to or deletes from a drive.
 
-## Who gets a copy
+## Who gets a job
 
 A printer is left out, with the reason shown in the plan, when it:
 
@@ -103,14 +103,14 @@ Answered by Matthew:
 | Where the module lives | `github.com/buddhra/prusa-connect-local-dispatch` |
 | One queue or one per person | One farm queue, shared and edited by all users |
 | What the queue is | A real waiting queue, with reorder, change quantity and cancel |
-| When copies are sent | Only to ready printers, where the print starts at once. Changed in 0.5.0: before, a printer that was printing or not marked ready also got one file staged |
+| When jobs are sent | Only to ready printers, where the print starts at once. Changed in 0.5.0: before, a printer that was printing or not marked ready also got one file staged |
 | Who may use it | Users with operator or admin access |
 
 **Not answered yet.** Built on these defaults. Each is easy to change.
 
 | question | default | to change it |
 |---|---|---|
-| Which XLs are XL+, and tag or detect? | Type is the server's `model`, and the file itself is the check. An optional tag narrows the printers | Tag the printers and pick the tag when adding a job |
+| Which XLs are XL+, and tag or detect? | Type is the server's `model`, and the file itself is the check. An optional tag narrows the printers | Tag the printers and pick the tag when adding a batch |
 | Start by itself when the bed is clear? | Not touched. Print queue's per-printer switch decides | Turn the switch on per printer in Print queue |
 | Excluded printers | The tag `farm off` | `EXCLUDE_TAG` in `ui/src/domain/plan.ts` |
 | How deep a printer's queue may get | Nothing waits on a printer | `startsNow` in `ui/src/domain/plan.ts` |
@@ -119,7 +119,7 @@ Answered by Matthew:
 ## Known limits
 
 - **No page open, no sending.** See above. A wall screen left on the page is
-  enough. Since copies go only to ready printers, nothing is staged ahead:
+  enough. Since jobs go only to ready printers, nothing is staged ahead:
   a printer marked ready with no page open stays idle until a page opens.
   Sending without any page needs the process to do the sending, either with
   a person's token (Print queue refuses a service account) or by starting
@@ -132,7 +132,7 @@ Answered by Matthew:
   home server.
 - **A file deleted before its turn blocks that printer's queue.** Print queue
   keeps the entry at the head with `send_failed`. The farm queue shows the
-  copy as Blocked, with a button that takes it off that printer. The copy
+  job as Blocked, with a button that takes it off that printer. The job
   then goes to another printer.
 - **Search reads every folder below the one on screen**, one request for
   each folder and printer, because the server has no listing of a whole
@@ -143,8 +143,8 @@ Answered by Matthew:
   marked clear and whose queue is empty starts the print. These are the only
   printers that get one, and the plan marks them "Print now".
 - **Print queue's history is short** (10 prints per printer by default). If no
-  page is open while a copy prints and ten more prints end on that printer,
-  the result is no longer readable and the copy shows as failed.
+  page is open while a job prints and ten more prints end on that printer,
+  the result is no longer readable and the job shows as failed.
 
 ## Not verified on real hardware
 

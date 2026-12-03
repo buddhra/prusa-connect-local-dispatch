@@ -1,6 +1,6 @@
 # The manifest of Dispatch. The module has two halves: a small process
 # that keeps the one queue of farm jobs every person shares, and a browser
-# bundle that draws the page and sends the copies to Print queue as the
+# bundle that draws the page and sends the jobs to Print queue as the
 # person on the page.
 #
 # The namespace is absent on purpose. The host derives it from the repository
@@ -8,10 +8,10 @@
 
 name: dispatch
 kind: sink
-version: 0.7.4
+version: 0.7.5
 license: MIT
 title: Dispatch
-summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each ready printer gets one copy through Print queue.
+summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each ready printer gets one job through Print queue.
 codeowner: buddhra
 
 # The wire major this process speaks, and the document that describes its routes.
@@ -22,7 +22,7 @@ platforms:
   - linux_amd64
   - linux_arm64
 
-# Dispatch puts its copies on the queues Print queue keeps, so it does
+# Dispatch puts its jobs on the queues Print queue keeps, so it does
 # nothing without that module.
 require:
   core: ">=0.1.0-beta.2"

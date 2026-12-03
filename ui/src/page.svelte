@@ -507,25 +507,6 @@
     </Card>
   {/if}
 
-  {#if farm.submitted !== undefined}
-    <Alert variant="success">
-      <AlertDescription>
-        {t(
-          farm.submitted.jobs === 1
-            ? 'dispatch.submitted'
-            : 'dispatch.submitted_many',
-          {
-            name: farm.submitted.name,
-            jobs: farm.submitted.jobs,
-            quantity: farm.submitted.quantity,
-            sent: farm.submitted.sent,
-            waiting: farm.submitted.quantity - farm.submitted.sent,
-          },
-        )}
-      </AlertDescription>
-    </Alert>
-  {/if}
-
   {#if farm.picked === undefined}
     <Card>
       <CardHeader>

@@ -4,19 +4,19 @@ A module for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect).
 It keeps **one farm queue that every operator shares**. An operator picks a
 print file that is already on the printers and sets a quantity. Each printer
 that holds the file and is ready (free, queue empty, bed marked clear) gets
-one copy, which starts at once, through Prusa's **Print queue** module
-(`simple-queue`). The other copies wait in the farm queue and go out as
+one job, which starts at once, through Prusa's **Print queue** module
+(`simple-queue`). The other jobs wait in the farm queue and go out as
 printers become ready.
 
-- Everyone sees the same queue and may reorder it, change a job's quantity,
-  or cancel a job.
+- Everyone sees the same queue and may reorder it, change a batch's quantity,
+  or cancel a batch.
 - It prints the file **from the printer's own USB drive** (`usb/…`). It never
   copies a file to a printer and never deletes one.
-- A printer holds one farm copy that has not started. The rest stays in the
+- A printer holds one farm job that has not started. The rest stays in the
   farm queue, where order and quantity can still change.
 - It has two halves. A small process keeps the shared queue in one file. The
   page plans and sends, as the signed-in person. No credential is stored.
-- **Waiting copies go out only while the page is open on somebody's screen.**
+- **Waiting jobs go out only while the page is open on somebody's screen.**
   Print queue takes files from people only, so the process cannot send by
   itself.
 
@@ -53,8 +53,8 @@ a server the Home Assistant integration manages.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.7.4",
-     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.7.4/dispatch-0.7.4.tar.gz",
+     "version": "0.7.5",
+     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.7.5/dispatch-0.7.5.tar.gz",
      "sha256": "<the 64 hex digits>",
      "approve": true
    }
@@ -73,8 +73,8 @@ repository has to be public for this, or use way B.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.7.4",
-     "from": "/config/prusa_connect/dispatch-0.7.4.tar.gz",
+     "version": "0.7.5",
+     "from": "/config/prusa_connect/dispatch-0.7.5.tar.gz",
      "approve": true
    }
    ```
@@ -87,7 +87,7 @@ where the integration mounts `/config`.
 Where the `prusa-connect` binary can be run, the same install is:
 
 ```bash
-prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.7.4 -from dispatch-0.7.4.tar.gz -approve
+prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.7.5 -from dispatch-0.7.5.tar.gz -approve
 ```
 
 ### Update and remove
@@ -168,7 +168,7 @@ that has a checkout and upload the two files by hand.
 | `queue.go` | the shared queue: its rules, and the file it is kept in |
 | `routes.go`, `faults.go`, `openapi.json` | the routes of the process, their refusal codes and their description |
 | `ui/src/domain/` | the rules of the page, with no network: file names and the plan |
-| `ui/src/data/dispatch.ts` | the dispatcher: records what copies are doing and gives waiting copies to ready printers |
+| `ui/src/data/dispatch.ts` | the dispatcher: records what jobs are doing and gives waiting jobs to ready printers |
 | `ui/src/data/` | the requests: the fleet, each printer's files, Print queue's routes, the shared queue's routes |
 | `ui/src/farm-state.svelte.ts` | the page's state and its actions |
 | `ui/src/page.svelte` | the page |
