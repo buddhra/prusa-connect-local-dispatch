@@ -2,7 +2,8 @@
 // the fleet, each printer's files, and the queues.
 import { ApiError, type PrusaConnect } from '@prusa/connect';
 
-import { byName, secondsInName } from '../domain/filename';
+import { byName, filamentInName, secondsInName } from '../domain/filename';
+import { materialsOf } from '../domain/material';
 import type { Candidate, FilePresence } from '../domain/plan';
 import type { Board, Queue } from './queue';
 
@@ -15,6 +16,8 @@ export interface Printer {
   readonly tags: readonly string[];
   /** The reasons of the issues with the severity error. */
   readonly errors: readonly string[];
+  /** The filament loaded in its tools. Empty when the printer reports none. */
+  readonly materials: readonly string[];
 }
 
 /** One file or folder as a printer lists it. */
@@ -73,6 +76,7 @@ export const fleetOn = (client: CoreClient): FleetApi => ({
           errors: (device.issues ?? [])
             .filter((issue) => issue.severity === 'error')
             .map((issue) => issue.reason),
+          materials: materialsOf(device.tools),
         });
       }
 
@@ -462,6 +466,8 @@ export const readCandidates = async (
       free: queue?.printer.free ?? false,
       ready: queue?.printer.ready ?? false,
       errors: printer.errors,
+      materials: printer.materials,
+      wanted: filamentInName(file.path),
       mayChange: queue?.may_change ?? false,
       queued: entries.length,
       hasWaiting,

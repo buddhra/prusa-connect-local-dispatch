@@ -38,6 +38,7 @@ export const printer = (
   connected: true,
   tags: [],
   errors: [],
+  materials: [],
   files,
   ...more,
 });

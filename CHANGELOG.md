@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+Labelled columns, and a clearer file screen.
+
+- A file's details are six labelled columns: Type, Filament, Version, Time,
+  Size and Availability. Filament is read from the file's name.
+- An opened file starts at a quantity of 0. Until a quantity is set, each
+  printer that would start at once shows **Ready**.
+- The printer list shows only printers of the file's type.
+- A printer that says it has another filament loaded than the one in the
+  file's name gets no copy and shows **Other filament**. A printer that
+  reports no filament is not held back. Each printer row shows what it has
+  loaded. Colour is not checked.
+- A printer says **Not ready** in one place, its chip. The small line under
+  the name is gone.
+
 ## 0.6.0
 
 A file is opened before anything is set on it.

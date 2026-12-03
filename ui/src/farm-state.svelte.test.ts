@@ -341,19 +341,26 @@ describe('finding a file', () => {
 });
 
 describe('one opened file', () => {
-  it('opens with one copy and plans again as the quantity changes', async () => {
+  it('opens with no copies and plans again as the quantity changes', async () => {
     const { farm, state } = await opened(home());
     const file = state.shown.files[0];
     if (file === undefined) throw new Error('no file');
 
     await state.pick(file);
 
-    expect(state.picked?.quantity).toBe(1);
+    expect(state.picked?.quantity).toBe(0);
+    expect(state.pickedPlan?.chosen).toEqual([]);
+    expect(state.pickedPlan?.spare.map((spare) => spare.name)).toEqual([
+      'MK4S1',
+      'MK4S2',
+    ]);
+    // The XL cannot print an MK4S file, so it is not listed.
+    expect(state.pickedPlan?.refused).toEqual([]);
+
+    state.setPicked(1);
+
     expect(state.pickedPlan?.chosen.map((chosen) => chosen.name)).toEqual([
       'MK4S1',
-    ]);
-    expect(state.pickedPlan?.spare.map((spare) => spare.name)).toEqual([
-      'MK4S2',
     ]);
 
     state.setPicked(5);

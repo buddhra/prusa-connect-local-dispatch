@@ -26,8 +26,11 @@ next print within about 20 seconds only if a page is open.
    below it. Under **All** it searches every printer type, and each file it
    finds says which type it is for. The first search takes a moment while
    the folders are read.
-4. Each file is a card with its name, version, print time, size and how
-   many printers hold it. Tap the card to open the file.
+4. Each file is a card with its name and six labelled columns: **Type**,
+   **Filament**, **Version**, **Time**, **Size** and **Availability**, which
+   is how many printers of that type hold this exact file. Filament and
+   version are read from the file's name, and show a dash when the name
+   does not say. Tap the card to open the file.
 
 A file you promoted in the last few minutes may not show yet. Press
 **Refresh**. If one name shows as two rows with different sizes, the
@@ -39,21 +42,29 @@ The list gives way to the one file you tapped. Nothing is sent yet.
 
 1. Set **Quantity** with **+1** and **+3**, take away with **-1** and
    **-3**, or tap the number and type it. A phone shows its number pad. It
-   starts at 1.
-2. Read **Printers**. It lists every printer for that file and changes as
-   you change the quantity. Under each name is **Ready** or **Not ready**,
-   which is whether its bed is marked clear in Print queue.
+   starts at 0.
+2. Read **Printers**. It lists the printers of the file's type, and changes
+   as you change the quantity. Printers of another type cannot print the
+   file and are not listed. Under each name is the filament the printer
+   says it has loaded.
 3. Press **Dispatch** and the number to add the job. **Back to files**
    leaves without adding anything.
 
 What a printer shows:
 
+- **Ready**: shown before you set a quantity, on every printer that would
+  start a print at once.
 - **Print now**: the printer is free, its bed is marked clear and its queue
   is empty, so the print starts as soon as you add.
 - **Not ready**: the printer holds the file but is printing, has something
   in its queue, or its bed is not marked clear. It gets nothing now. A
   waiting copy goes to it, or to another printer, once one is ready.
 - **Not needed**: it is ready, but you asked for fewer.
+- **Other filament**: the printer says it has another filament loaded than
+  the one in the file's name, for example PLA for a PETG file. It gets no
+  copy until the right filament is loaded. A printer that reports no
+  filament is not held back by this, and neither is a file whose name does
+  not say its filament. Colour is not checked.
 - Anything else is the reason it is left out, such as **File missing**,
   **Already has a file waiting**, **Needs attention** or **Not connected**.
 

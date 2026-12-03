@@ -38,7 +38,12 @@
   import { fleetOn } from './data/farm';
   import { queueOn } from './data/queue';
   import { sharedOn, type SharedJob } from './data/shared';
-  import { durationText, titleInName, versionInName } from './domain/filename';
+  import {
+    durationText,
+    filamentInName,
+    titleInName,
+    versionInName,
+  } from './domain/filename';
   import type { Candidate } from './domain/plan';
   import {
     type CopyView,
@@ -149,23 +154,36 @@
       : t('dispatch.pick.search', { folder });
   };
 
-  const detailsOf = (file: ShownFile): string[] =>
-    [
-      versionInName(file.name),
-      file.estimatedSeconds === undefined
-        ? undefined
-        : durationText(file.estimatedSeconds),
-      sizeText(file.size),
-      t('dispatch.pick.holders', { have: file.holders.length, of: file.asked }),
-    ].filter((part) => part !== undefined);
+  // What a file is, as labelled columns. A name that does not say a thing
+  // shows a dash there.
+  const NONE = '–';
+  const detailsOf = (file: ShownFile): { label: string; value: string }[] => [
+    { label: t('dispatch.col.type'), value: file.model },
+    {
+      label: t('dispatch.col.filament'),
+      value: filamentInName(file.name) ?? NONE,
+    },
+    {
+      label: t('dispatch.col.version'),
+      value: versionInName(file.name) ?? NONE,
+    },
+    {
+      label: t('dispatch.col.time'),
+      value:
+        file.estimatedSeconds === undefined
+          ? NONE
+          : durationText(file.estimatedSeconds),
+    },
+    { label: t('dispatch.col.size'), value: sizeText(file.size) },
+    {
+      label: t('dispatch.col.availability'),
+      value: t('dispatch.pick.holders', {
+        have: file.holders.length,
+        of: file.asked,
+      }),
+    },
+  ];
 
-  const queueText = (printer: Candidate): string =>
-    t('dispatch.plan.queue', {
-      count: printer.queued,
-      time: durationText(printer.loadSeconds),
-    });
-
-  // The chip a printer's state wears, the same one the dashboard gives it.
   const STATE_VARIANT: Record<PrinterStateTone, BadgeVariant> = {
     active: 'stateActive',
     busy: 'stateBusy',
@@ -184,27 +202,6 @@
   const stateVariant = (state: string): BadgeVariant =>
     STATE_VARIANT[PRINTER_STATE_TONE[printerStateOf(state)]];
 
-  // Whether the printer is marked ready in Print queue: its bed is clear.
-  const readyText = (printer: { ready: boolean }): string =>
-    t(printer.ready ? 'dispatch.plan.ready' : 'dispatch.plan.not_ready');
-
-  // The small line under a printer's name in the plan. A printer refused
-  // only for not being ready says so in its chip, so the line does not
-  // repeat it.
-  const subtext = (
-    printer: Candidate,
-    load: boolean,
-    verdict: string,
-  ): string => {
-    if (verdict === t('dispatch.refusal.not_ready')) {
-      return printer.queued > 0 ? queueText(printer) : '';
-    }
-
-    return load
-      ? `${readyText(printer)} · ${queueText(printer)}`
-      : readyText(printer);
-  };
-
   const folderOf = (path: string): string =>
     path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
@@ -216,21 +213,16 @@
 </script>
 
 <!-- What a file is: its name, where it lies when that is not the folder on
-     screen, and along the bottom its version, time, size and holders. -->
-{#snippet fileFacts(file: ShownFile, typed: boolean, arrow: boolean)}
+     screen, and under it six labelled columns. -->
+{#snippet fileFacts(file: ShownFile, arrow: boolean)}
   {@const folder = below(folderOf(file.path))}
   <span class="flex items-start justify-between gap-2">
     <span class="flex min-w-0 flex-col gap-1">
       <span class="text-sm font-medium break-words" title={file.name}>
         {titleInName(file.name)}
       </span>
-      {#if typed || folderOf(file.path) !== farm.path}
-        <span
-          class="flex flex-wrap items-center gap-1 text-xs break-words text-muted-foreground"
-        >
-          {#if typed}
-            <Badge variant="outline" mono>{file.model}</Badge>
-          {/if}
+      {#if folderOf(file.path) !== farm.path}
+        <span class="text-xs break-words text-muted-foreground">
           {folder.replaceAll('/', ' / ')}
         </span>
       {/if}
@@ -240,29 +232,33 @@
     {/if}
   </span>
   <span
-    class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground"
+    class="mt-auto grid grid-cols-3 gap-x-3 gap-y-2 border-t border-border pt-2"
   >
-    {#each detailsOf(file) as part, at (at)}
-      <span>{part}</span>
+    {#each detailsOf(file) as part (part.label)}
+      <span class="flex min-w-0 flex-col">
+        <span class="text-xs text-muted-foreground">
+          {part.label}
+        </span>
+        <span class="text-xs break-words">{part.value}</span>
+      </span>
     {/each}
   </span>
 {/snippet}
 
-<!-- One printer of the plan: its name and whether it is ready, then the chip
-     of its state, as the dashboard draws it, and what the plan does with it. -->
-{#snippet planRow(
-  printer: Candidate,
-  load: boolean,
-  tone: BadgeVariant,
-  verdict: string,
-)}
+<!-- One printer of the plan: its name and loaded filament, then the chip of its state, as the
+     dashboard draws it, and what the plan does with it. -->
+{#snippet planRow(printer: Candidate, tone: BadgeVariant, verdict: string)}
   <li
     class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border py-2"
   >
     <div class="flex min-w-0 flex-col">
       <span class="text-sm">{printer.name}</span>
       <span class="text-xs text-muted-foreground">
-        {subtext(printer, load, verdict)}
+        {printer.materials.length === 0
+          ? t('dispatch.plan.loaded_none')
+          : t('dispatch.plan.loaded', {
+              materials: printer.materials.join(', '),
+            })}
       </span>
     </div>
     <div class="flex flex-wrap items-center justify-end gap-1">
@@ -650,7 +646,7 @@
                     onclick={() => void farm.pick(file)}
                   >
                     <span class="flex w-full flex-col gap-2">
-                      {@render fileFacts(file, farm.model === '', true)}
+                      {@render fileFacts(file, true)}
                     </span>
                   </Tile>
                 </li>
@@ -680,7 +676,7 @@
       </CardHeader>
       <CardContent class="flex flex-col gap-4">
         <div class="flex flex-col gap-2">
-          {@render fileFacts(picked.file, true, false)}
+          {@render fileFacts(picked.file, false)}
         </div>
 
         <QuantityStepper
@@ -728,17 +724,21 @@
               {#each plan.chosen as printer (printer.deviceId)}
                 {@render planRow(
                   printer,
-                  true,
                   'stateReady',
                   t('dispatch.plan.starts_now'),
                 )}
               {/each}
+              <!-- A ready printer the quantity does not reach. Before a
+                   quantity is set, that is every ready printer. -->
               {#each plan.spare as printer (printer.deviceId)}
                 {@render planRow(
                   printer,
-                  true,
-                  'stateQuiet',
-                  t('dispatch.plan.spare'),
+                  picked.quantity === 0 ? 'stateReady' : 'stateQuiet',
+                  t(
+                    picked.quantity === 0
+                      ? 'dispatch.plan.ready'
+                      : 'dispatch.plan.spare',
+                  ),
                 )}
               {/each}
               {#each plan.refused as row (row.candidate.deviceId)}
@@ -746,7 +746,6 @@
                      can do something about, so it stands out. -->
                 {@render planRow(
                   row.candidate,
-                  false,
                   row.reason === 'not_ready' ? 'stateAttention' : 'stateQuiet',
                   t(`dispatch.refusal.${row.reason}`),
                 )}

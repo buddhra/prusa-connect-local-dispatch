@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   byName,
   durationText,
+  filamentInName,
   secondsInName,
   titleInName,
   versionInName,
@@ -40,6 +41,20 @@ describe('a production file name', () => {
     expect(titleInName('Clip_45m.bgcode')).toBe('Clip');
     expect(titleInName('tangle.bgcode')).toBe('tangle');
     expect(titleInName('MK4.9_0.4n.bgcode')).toBe('MK4.9_0.4n');
+  });
+
+  it('gives the filament the slicer wrote after the layer height', () => {
+    expect(
+      filamentInName(
+        '2x Gold RKAntlers MK4.9_0.4n_0.2mm_PETG_MK4S_4h7m.bgcode',
+      ),
+    ).toBe('PETG');
+    expect(
+      filamentInName(
+        '10-30_MaxFlowRate_0.4n_0.2mm_PETG_Prusa MK4S HF_44m25s.gcode',
+      ),
+    ).toBe('PETG');
+    expect(filamentInName('Bracket_MK3.2_1h25m.bgcode')).toBeUndefined();
   });
 
   it('writes a duration the way a person reads it', () => {

@@ -12,6 +12,8 @@ const candidate = (name: string, more: Partial<Candidate> = {}): Candidate => ({
   free: true,
   ready: true,
   errors: [],
+  materials: [],
+  wanted: undefined,
   mayChange: true,
   queued: 0,
   loadSeconds: 0,
@@ -34,6 +36,8 @@ describe('who may get a copy', () => {
     [{ mayChange: false }, 'no_permission'],
     [{ hasWaiting: true }, 'has_waiting'],
     [{ hasWaiting: true, file: 'unknown' as const }, 'has_waiting'],
+    [{ wanted: 'PETG', materials: ['PLA'] }, 'other_filament'],
+    [{ wanted: 'PETG', materials: ['PLA'], ready: false }, 'other_filament'],
     [{ ready: false }, 'not_ready'],
     [{ state: 'PRINTING', free: false }, 'not_ready'],
     [{ queued: 1 }, 'not_ready'],
@@ -44,6 +48,16 @@ describe('who may get a copy', () => {
 
   it('takes a printer that is ready, free and has nothing queued', () => {
     expect(refusalOf(candidate('401'), 'MK4S')).toBeUndefined();
+    // The right filament, or none reported, does not stand in the way.
+    expect(
+      refusalOf(
+        candidate('401', { wanted: 'PETG', materials: ['PETG'] }),
+        'MK4S',
+      ),
+    ).toBeUndefined();
+    expect(
+      refusalOf(candidate('401', { wanted: 'PETG', materials: [] }), 'MK4S'),
+    ).toBeUndefined();
   });
 });
 

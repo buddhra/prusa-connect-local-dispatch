@@ -573,14 +573,15 @@ export class FarmState {
   }
 
   /**
-   * Opens one file: the list gives way to the file, with a quantity of one
-   * and, once every printer has answered about it, who would get a copy at
-   * once. Nothing is queued.
+   * Opens one file: the list gives way to the file, with no quantity yet
+   * and, once every printer of its type has answered about it, who would get
+   * a copy at once. A printer of another type cannot print the file, so it
+   * is not asked and not shown. Nothing is queued.
    */
   async pick(file: ShownFile): Promise<void> {
     const wanted = {
       file,
-      quantity: 1,
+      quantity: 0,
       model: file.model,
       tag: this.tag,
     };
@@ -595,7 +596,10 @@ export class FarmState {
       const candidates = await readCandidates(
         this.#fleet,
         board,
-        scopeOf(this.printers, wanted.tag),
+        scopeOf(this.printers, wanted.tag).filter(
+          (printer) =>
+            printer.model.toLowerCase() === wanted.model.toLowerCase(),
+        ),
         {
           path: file.path,
           size: file.size,

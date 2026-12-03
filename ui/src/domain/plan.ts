@@ -2,6 +2,7 @@
 // server, so the preview and what is queued come from one function.
 
 import { byName } from './filename';
+import { otherFilament } from './material';
 
 /** The tag that keeps a printer out of every plan. */
 export const EXCLUDE_TAG = 'farm off';
@@ -20,6 +21,7 @@ export type Refusal =
   | 'file_differs'
   | 'file_unknown'
   | 'has_waiting'
+  | 'other_filament'
   | 'not_ready';
 
 /** One printer as the plan sees it. */
@@ -37,6 +39,10 @@ export interface Candidate {
   readonly ready: boolean;
   /** The reasons of the issues with the severity error. */
   readonly errors: readonly string[];
+  /** The filament loaded in the printer's tools. Empty when it reports none. */
+  readonly materials: readonly string[];
+  /** The filament the file's name asks for, when it names one. */
+  readonly wanted: string | undefined;
   /** False when the person may not change this printer's queue. */
   readonly mayChange: boolean;
   /** How many files wait or run in the printer's Print queue. */
@@ -152,6 +158,11 @@ export const refusalOf = (
   // queue, where its order and its quantity can still change.
   if (candidate.hasWaiting) {
     return 'has_waiting';
+  }
+
+  // A printer known to hold another filament would print the wrong one.
+  if (otherFilament(candidate.wanted, candidate.materials)) {
+    return 'other_filament';
   }
 
   // A print is sent only where it starts at once: the bed is marked clear,

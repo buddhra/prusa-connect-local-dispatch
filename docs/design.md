@@ -32,8 +32,9 @@ job's quantity. A reservation nobody settles is given back after two minutes.
 ## One file at a time
 
 The file list only lists. Tapping a file's card opens that one file: its
-quantity, which starts at one, and under it every printer with what the
-plan does with it. The printers are asked about the file once, when it is
+quantity, which starts at zero, and under it every printer of the file's
+type with what the plan does with it. A printer of another type is not
+asked and not shown. The printers are asked about the file once, when it is
 opened, and the plan is made again from those answers each time the
 quantity changes. **Dispatch** there adds the job. The page's state can
 still plan several files in one go, in the order they were asked for, with a
@@ -54,6 +55,13 @@ waiting**. The page does not offer that.
 - A printer gets a copy only if it holds the exact file: the same path **and
   the same size**, asked of the printer just before sending.
 - A printer of another model never gets a copy, even if it holds the path.
+- A printer **known to hold another filament** than the file's name asks
+  for gets no copy. The file's filament is the part of its name after the
+  layer height (`_0.2mm_PETG_`). The printer's is what the server holds
+  about its tools (`tools.tools.N.material_package_instance`). On a printer
+  with several tools one matching tool is enough, since the name does not
+  say which tool prints. A printer that reports no filament, and a file
+  that names none, are not judged. Colour is not known to either side.
 - Jobs are served from the top. Moving a job changes who gets the next free
   printer. It does not move copies that are already on printers.
 - A job's quantity cannot go below the copies that already have a printer.
@@ -80,6 +88,7 @@ A printer is left out, with the reason shown in the plan, when it:
 | Needs attention | has an issue of severity error, or is in ATTENTION or ERROR |
 | You may not change its queue | the person may not print on it |
 | Already has a file waiting | a file waits in its Print queue, or the farm queue reserved it |
+| Other filament | reports another filament loaded than the file's name asks for |
 | Not ready | is printing, has something in its queue, or its bed is not marked clear |
 | Did not answer about the file | did not answer in time, or reports no drive |
 

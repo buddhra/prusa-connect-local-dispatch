@@ -26,6 +26,14 @@ export const secondsInName = (name: string): number | undefined => {
 export const versionInName = (name: string): string | undefined =>
   VERSION.exec(name)?.[1];
 
+/**
+ * The filament a name carries: the part the slicer writes after the layer
+ * height, such as `PETG` in `_0.2mm_PETG_MK4S`. Undefined when it has none.
+ */
+export const filamentInName = (name: string): string | undefined =>
+  FILAMENT.exec(name)?.[1];
+
+const FILAMENT = /_\d+(?:\.\d+)?mm_([A-Za-z][A-Za-z0-9+-]*)(?=[_.]|$)/u;
 const VERSION = /(?:^|[^A-Za-z0-9])(MK\d+\.\d+)(?![\d.]*\d)/u;
 /** The first part the slicer writes: the nozzle, such as `_0.4n`, or the layer, such as `_0.2mm`. */
 const SLICER = /_\d+(?:\.\d+)?(?:n|mm)(?=[_.]|$)/u;
