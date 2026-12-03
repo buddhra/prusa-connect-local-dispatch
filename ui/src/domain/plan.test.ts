@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Candidate, makePlan, refusalOf } from './plan';
+import { type Layout, placeOf } from './rack';
 
 const candidate = (name: string, more: Partial<Candidate> = {}): Candidate => ({
   deviceId: `id-${name}`,
@@ -109,5 +110,103 @@ describe('the plan', () => {
 
     expect(plan.chosen.map((chosen) => chosen.name)).toEqual(['402']);
     expect(plan.refused).toEqual([]);
+  });
+});
+
+describe('printers that stand together', () => {
+  const racked = (place: string): Candidate =>
+    candidate(place, { tags: [`rack: ${place}`] });
+  const at = (id: string) => {
+    const place = placeOf([`rack: ${id}`]);
+    if (place === undefined) throw new Error('no place');
+
+    return place;
+  };
+  // The window is between H and I. One side runs H to F, the other I to K.
+  const layout: Layout = {
+    sides: [
+      ['H', 'G', 'F'],
+      ['I', 'J', 'K'],
+    ],
+    shelfSize: 3,
+  };
+  const names = (plan: { chosen: readonly Candidate[] }): string[] =>
+    plan.chosen.map((chosen) => chosen.name);
+  const room = ['F1', 'G1', 'G2', 'H1', 'H2', 'I1', 'I2', 'J1'].map(racked);
+
+  it('starts a job at the head of a side and stays on that side', () => {
+    const plan = makePlan(room, 'MK4S', 4, [], { layout, held: [] });
+
+    expect(names(plan)).toEqual(['H1', 'H2', 'G1', 'G2']);
+  });
+
+  it('starts the next job at the head of the other side', () => {
+    // The first job took rack H, so the nearest free rack is I.
+    const rest = room.filter((each) => !each.name.startsWith('H'));
+    const plan = makePlan(rest, 'MK4S', 3, [], { layout, held: [] });
+
+    expect(names(plan)).toEqual(['I1', 'I2', 'J1']);
+  });
+
+  it('starts on the side no other job is on, though the first has room', () => {
+    // Another job prints on the top shelf of H. H4 is still free.
+    const rest = [...room, racked('H4')].filter(
+      (each) => each.name !== 'H1' && each.name !== 'H2',
+    );
+    const plan = makePlan(rest, 'MK4S', 2, [], {
+      layout,
+      held: [],
+      others: [at('H1'), at('H2')],
+    });
+
+    expect(names(plan)).toEqual(['I1', 'I2']);
+  });
+
+  it('keeps a job on the side it is already on', () => {
+    const plan = makePlan(room, 'MK4S', 2, [], { layout, held: [at('J2')] });
+
+    expect(names(plan)).toEqual(['J1', 'I1']);
+  });
+
+  it('fills the shelf a job is on before the other shelf of the rack', () => {
+    // N4 prints a copy of this job already.
+    const rack = ['N1', 'N2', 'N5', 'N6'].map(racked);
+    const plan = makePlan(rack, 'MK4S', 3, [], {
+      layout: { sides: [['N']], shelfSize: 3 },
+      held: [at('N4')],
+    });
+
+    expect(names(plan)).toEqual(['N5', 'N6', 'N1']);
+  });
+
+  it('takes the fuller shelf of a rack first', () => {
+    const rack = ['N1', 'N4', 'N5', 'N6'].map(racked);
+    const plan = makePlan(rack, 'MK4S', 3, [], {
+      layout: { sides: [['N']], shelfSize: 3 },
+      held: [],
+    });
+
+    expect(names(plan)).toEqual(['N4', 'N5', 'N6']);
+  });
+
+  it('takes a rack no side names after those the sides name', () => {
+    const plan = makePlan([racked('A1'), racked('K1')], 'MK4S', 2, [], {
+      layout,
+      held: [],
+    });
+
+    expect(names(plan)).toEqual(['K1', 'A1']);
+  });
+
+  it('with no layout, starts with the rack that has the most to give', () => {
+    const plan = makePlan(['I1', 'A1', 'A2'].map(racked), 'MK4S', 2);
+
+    expect(names(plan)).toEqual(['A1', 'A2']);
+  });
+
+  it('takes a printer with no rack after every rack', () => {
+    const plan = makePlan([candidate('100'), racked('H2')], 'MK4S', 2);
+
+    expect(names(plan)).toEqual(['H2', '100']);
   });
 });

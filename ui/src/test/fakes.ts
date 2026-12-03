@@ -10,6 +10,7 @@ import type {
   SharedJob,
   SharedQueue,
 } from '../data/shared';
+import { type Layout, NO_LAYOUT } from '../domain/rack';
 
 export interface FakePrinter extends Printer {
   /** The files on the USB drive: path to size. */
@@ -231,7 +232,8 @@ const refusal = (code: string): ApiError =>
  */
 export const fakeShared = (
   now: () => number = () => 1_800_000_000_000,
-): SharedApi & { jobs: SharedJob[] } => {
+): SharedApi & { jobs: SharedJob[]; layout: Layout } => {
+  const laid = { layout: NO_LAYOUT };
   type Job = { -readonly [K in keyof SharedJob]: SharedJob[K] } & {
     copies: SharedCopy[];
   };
@@ -270,7 +272,18 @@ export const fakeShared = (
 
   return {
     jobs,
+    get layout() {
+      return laid.layout;
+    },
+    set layout(layout: Layout) {
+      laid.layout = layout;
+    },
     read: () => Promise.resolve(view()),
+    settings: () =>
+      Promise.resolve({
+        rack_sides: laid.layout.sides,
+        shelf_size: laid.layout.shelfSize,
+      }),
     addJob: (sent) => {
       serial += 1;
       const id = `job-${String(serial)}`;

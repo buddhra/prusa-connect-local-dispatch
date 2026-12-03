@@ -116,6 +116,32 @@ func TestEachRefusalCarriesItsCode(t *testing.T) {
 	}
 }
 
+func TestTheSettingsCarryTheLayout(t *testing.T) {
+	layout.Store(&Layout{RackSides: sidesOf("H, G F ; ;I,J"), ShelfSize: 3})
+	t.Cleanup(func() { layout.Store(nil) })
+
+	status, body := call(t, http.MethodGet, "/settings", "")
+	sides, _ := body["rack_sides"].([]any)
+
+	if status != http.StatusOK || len(sides) != 2 || body["shelf_size"] != float64(3) {
+		t.Fatalf("GET /settings answered %d %v", status, body)
+	}
+
+	first, _ := sides[0].([]any)
+	second, _ := sides[1].([]any)
+
+	if len(first) != 3 || first[2] != "F" || len(second) != 2 || second[0] != "I" {
+		t.Fatalf("GET /settings answered the sides %v", sides)
+	}
+
+	layout.Store(nil)
+
+	_, body = call(t, http.MethodGet, "/settings", "")
+	if none, ok := body["rack_sides"].([]any); !ok || len(none) != 0 {
+		t.Fatalf("GET /settings with no layout answered %v", body)
+	}
+}
+
 func TestWithNoDataDirectoryEveryRouteSaysSo(t *testing.T) {
 	queueStore.Store(nil)
 

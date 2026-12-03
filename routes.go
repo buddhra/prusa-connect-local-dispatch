@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync/atomic"
+	"unicode"
 
 	"github.com/prusa3d/prusa-connect/sdk/fault"
 	"github.com/prusa3d/prusa-connect/sdk/routesapi"
@@ -19,6 +21,40 @@ const maxBody = 16 << 10
 //
 //nolint:gochecknoglobals // set once by plugin.configure, read by every route.
 var queueStore atomic.Pointer[Store]
+
+// Layout is how the operator laid the racks out, as the page reads it.
+type Layout struct {
+	// RackSides are the sides of the room, each a list of racks in the order
+	// printers are taken from them.
+	RackSides [][]string `json:"rack_sides"`
+	// ShelfSize is how many places make one shelf. Zero says a rack is not split.
+	ShelfSize int `json:"shelf_size"`
+}
+
+// layout is the operator's layout. It is nil until the host has configured
+// the module.
+//
+//nolint:gochecknoglobals // set once by plugin.configure, read by one route.
+var layout atomic.Pointer[Layout]
+
+// sidesOf reads the rack_order setting. A semicolon parts the sides of the
+// room, and on a side the racks are parted by commas or spaces. A side that
+// names no rack is left out. It never answers nil, so the route writes a
+// list and not null.
+func sidesOf(written string) [][]string {
+	sides := [][]string{}
+
+	for side := range strings.SplitSeq(written, ";") {
+		racks := strings.FieldsFunc(side, func(r rune) bool {
+			return r == ',' || unicode.IsSpace(r)
+		})
+		if len(racks) > 0 {
+			sides = append(sides, racks)
+		}
+	}
+
+	return sides
+}
 
 // faultOf gives a refusal of the store its code.
 func faultOf(err error) *fault.Fault {
@@ -98,6 +134,17 @@ func done(w http.ResponseWriter, r *http.Request, status int, queue Queue, err e
 // view_resource on the instance for a GET and operate_resource for the rest.
 func routes() http.Handler {
 	mux := http.NewServeMux()
+
+	// The settings are the operator's and not the queue's, so they are
+	// answered without a store.
+	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, _ *http.Request) {
+		held := layout.Load()
+		if held == nil {
+			held = &Layout{RackSides: [][]string{}}
+		}
+
+		answer(w, http.StatusOK, held)
+	})
 
 	mux.HandleFunc("GET /queue", served(func(store *Store, w http.ResponseWriter, _ *http.Request) {
 		answer(w, http.StatusOK, store.Read())

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- Printers that stand together are taken together. A printer says where it
+  stands with the tag `rack: H4`. Two new settings say how the room is laid
+  out: **Rack order** names the sides of the room and their racks in order,
+  and **Shelf size** splits a rack into shelves. A batch starts at the head
+  of a side and stays on its shelf, its rack and its side while they have a
+  ready printer. An opened file shows each printer's place.
+- The rack tags are not offered under **Only printers tagged**.
+
 ## 0.7.9
 
 - A printer that refuses to list its files, as one in an error state does,

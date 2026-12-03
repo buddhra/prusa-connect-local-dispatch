@@ -62,6 +62,20 @@ waiting**. The page does not offer that.
   with several tools one matching tool is enough, since the name does not
   say which tool prints. A printer that reports no filament, and a file
   that names none, are not judged. Colour is not known to either side.
+- **Printers that stand together are taken together**, so their prints are
+  harvested in one visit. A printer says where it stands with the tag
+  `rack: H4`: rack `H`, place 4. The `rack_order` setting names the sides of
+  the room and the racks of each in order, and `shelf_size` says how many
+  places make one shelf. When more printers are ready than a batch needs,
+  the plan stays as near as it can to where the batch already is: the same
+  shelf, then the same rack, then the same side. A batch that is nowhere yet
+  starts on a side no other batch has jobs on, and of two such sides on the
+  one whose first rack with a ready printer is earliest in its order. So on
+  an empty farm one batch starts at the head of one side and the next at
+  the head of the other. On a side the racks go in order,
+  and in a rack the fuller shelf goes first. A rack no side names comes
+  after those, and a printer with no rack last. This only orders the ready
+  printers. No ready printer is ever held back to wait for its rack.
 - Batches are served from the top. Moving a batch changes who gets the next free
   printer. It does not move jobs that are already on printers.
 - A batch's quantity cannot go below the jobs that already have a printer.
@@ -119,6 +133,7 @@ Answered by Matthew:
 | Excluded printers | The tag `farm off` | `EXCLUDE_TAG` in `ui/src/domain/plan.ts` |
 | How deep a printer's queue may get | Nothing waits on a printer | `startsNow` in `ui/src/domain/plan.ts` |
 | A failed print | Not sent again by itself | `counts` in `queue.go` |
+| Which rack first | The `rack_order` and `shelf_size` settings, empty at install: the fullest rack first, racks not split | Settings, Extensions, Dispatch, Settings tab |
 
 ## Known limits
 

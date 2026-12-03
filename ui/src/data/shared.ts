@@ -40,6 +40,16 @@ export interface SharedQueue {
   readonly jobs: readonly SharedJob[];
 }
 
+export interface SharedSettings {
+  /**
+   * The sides of the room, each a list of racks in the order printers are
+   * taken from them.
+   */
+  readonly rack_sides: readonly (readonly string[])[];
+  /** How many places make one shelf of a rack. Zero when racks are not split. */
+  readonly shelf_size: number;
+}
+
 export interface NewJob {
   readonly path: string;
   readonly name: string;
@@ -71,6 +81,8 @@ export interface SharedApi {
     printer: string,
   ): Promise<SharedQueue & { copy: SharedCopy }>;
   setCopy(job: string, copy: string, change: CopyChange): Promise<SharedQueue>;
+  /** What the operator set for this module. */
+  settings(signal?: AbortSignal): Promise<SharedSettings>;
 }
 
 const op = (
@@ -95,6 +107,7 @@ export const sharedOn = (
   const mount = `/api/v1/modules/${namespace}`;
   const ops = {
     read: op('read-queue', 'GET', `${mount}/queue`),
+    settings: op('read-settings', 'GET', `${mount}/settings`),
     addJob: op('add-job', 'POST', `${mount}/jobs`, true),
     setQuantity: op('set-quantity', 'PATCH', `${mount}/jobs/{job}`, true),
     move: op('move-job', 'POST', `${mount}/jobs/{job}/move`, true),
@@ -106,6 +119,7 @@ export const sharedOn = (
 
   return {
     read: (signal) => transport.call(ops.read, {}, signal),
+    settings: (signal) => transport.call(ops.settings, {}, signal),
     addJob: (job) => transport.call(ops.addJob, { body: job }),
     setQuantity: (job, quantity) =>
       transport.call(ops.setQuantity, { path: { job }, body: { quantity } }),

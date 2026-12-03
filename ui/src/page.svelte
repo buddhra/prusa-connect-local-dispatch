@@ -50,6 +50,7 @@
     versionInName,
   } from './domain/filename';
   import type { Candidate } from './domain/plan';
+  import { placeOf } from './domain/rack';
   import {
     type CopyView,
     FarmState,
@@ -317,12 +318,16 @@
 <!-- One printer of the plan: its name and loaded filament, then the chip of its state, as the
      dashboard draws it, and what the plan does with it. -->
 {#snippet planRow(printer: Candidate, tone: BadgeVariant, verdict: string)}
+  {@const place = placeOf(printer.tags)}
   <li
     class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2"
   >
     <div class="flex min-w-0 flex-col">
       <span class="text-sm">{printer.name}</span>
       <span class="text-xs text-muted-foreground">
+        {#if place !== undefined}
+          {t('dispatch.plan.rack', { id: place.id })} ·
+        {/if}
         {printer.materials.length === 0
           ? t('dispatch.plan.loaded_none')
           : t('dispatch.plan.loaded', {

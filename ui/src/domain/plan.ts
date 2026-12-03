@@ -2,6 +2,16 @@
 // server, so the preview and what is queued come from one function.
 
 import { byName } from './filename';
+import {
+  isRackTag,
+  type Layout,
+  NO_LAYOUT,
+  type Place,
+  placeOf,
+  rackTurn,
+  shelfOf,
+  sideOf,
+} from './rack';
 import { otherFilament } from './material';
 
 /** The tag that keeps a printer out of every plan. */
@@ -108,7 +118,8 @@ export const tagsOf = (
   for (const printer of printers) {
     if (printer.model === model) {
       for (const tag of printer.tags) {
-        if (!sameTag(tag, EXCLUDE_TAG)) {
+        // The rack tag says where a printer stands. It is not one to pick by.
+        if (!sameTag(tag, EXCLUDE_TAG) && !isRackTag(tag)) {
           found.add(tag);
         }
       }
@@ -196,6 +207,107 @@ export const byRank = (a: Candidate, b: Candidate): number =>
   a.queued - b.queued ||
   byName(a.name, b.name);
 
+/** What decides which rack's printers are taken first. */
+export interface RackChoice {
+  /** How the operator laid the racks out. */
+  readonly layout: Layout;
+  /** Where the job being planned already has copies. */
+  readonly held: readonly Place[];
+  /** Where other jobs have copies on printers now. */
+  readonly others?: readonly Place[];
+}
+
+const NO_RACKS: RackChoice = { layout: NO_LAYOUT, held: [] };
+
+const tally = (keys: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const key of keys) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return counts;
+};
+
+/**
+ * Printers that stand together are taken together, so their prints are
+ * harvested in one visit. The plan stays as near as it can to where the job
+ * already is: the same shelf first, then the same rack, then the same side
+ * of the room. A job that is nowhere yet starts on a side no other job is
+ * on, and of two such sides on the one whose first rack with a printer to
+ * give is earliest in its order. So on an empty farm one job starts at the
+ * head of one side and the next at the head of the other. On a side the racks go in the operator's order, and in a rack the
+ * fuller shelf goes first. A printer with no rack comes last.
+ */
+const byRack = (
+  eligible: readonly Candidate[],
+  racks: RackChoice,
+): ((a: Candidate, b: Candidate) => number) => {
+  const { layout, held } = racks;
+  const rackKey = (place: Place): string => place.rack.toLowerCase();
+  const shelfKey = (place: Place): string =>
+    `${rackKey(place)}/${String(shelfOf(place, layout))}`;
+
+  const known = eligible
+    .map((candidate) => placeOf(candidate.tags))
+    .filter((place) => place !== undefined);
+  const onRack = tally(known.map(rackKey));
+  const onShelf = tally(known.map(shelfKey));
+  const heldShelves = new Set(held.map(shelfKey));
+  const heldRacks = new Set(held.map(rackKey));
+  const heldSides = new Set(held.map((place) => sideOf(place.rack, layout)));
+  const busySides = new Set(
+    (racks.others ?? []).map((place) => sideOf(place.rack, layout)),
+  );
+
+  // The earliest turn of a rack with a printer to give, for each side.
+  const nearest = new Map<number, number>();
+  for (const place of known) {
+    const side = sideOf(place.rack, layout);
+    if (side !== undefined) {
+      const turn = rackTurn(place.rack, layout);
+      nearest.set(side, Math.min(nearest.get(side) ?? turn, turn));
+    }
+  }
+
+  return (a, b) => {
+    const at = placeOf(a.tags);
+    const bt = placeOf(b.tags);
+    if (at === undefined || bt === undefined) {
+      return Number(at === undefined) - Number(bt === undefined);
+    }
+
+    const aSide = sideOf(at.rack, layout);
+    const bSide = sideOf(bt.rack, layout);
+    if (aSide === undefined || bSide === undefined) {
+      // A rack no side names comes after those the sides name. Among such
+      // racks the one with the most to give goes first.
+      return (
+        Number(heldRacks.has(rackKey(bt))) -
+          Number(heldRacks.has(rackKey(at))) ||
+        Number(aSide === undefined) - Number(bSide === undefined) ||
+        (onRack.get(rackKey(bt)) ?? 0) - (onRack.get(rackKey(at)) ?? 0) ||
+        byName(at.rack, bt.rack) ||
+        byName(at.id, bt.id)
+      );
+    }
+
+    return (
+      Number(heldShelves.has(shelfKey(bt))) -
+        Number(heldShelves.has(shelfKey(at))) ||
+      Number(heldRacks.has(rackKey(bt))) - Number(heldRacks.has(rackKey(at))) ||
+      Number(heldSides.has(bSide)) - Number(heldSides.has(aSide)) ||
+      Number(busySides.has(aSide)) - Number(busySides.has(bSide)) ||
+      (nearest.get(aSide) ?? 0) - (nearest.get(bSide) ?? 0) ||
+      aSide - bSide ||
+      rackTurn(at.rack, layout) - rackTurn(bt.rack, layout) ||
+      (onShelf.get(shelfKey(bt)) ?? 0) - (onShelf.get(shelfKey(at)) ?? 0) ||
+      shelfOf(at, layout) - shelfOf(bt, layout) ||
+      (at.number ?? 0) - (bt.number ?? 0) ||
+      byName(at.id, bt.id)
+    );
+  };
+};
+
 /**
  * One copy on each of the `quantity` best printers of `model`. A printer
  * named in `skip` is left out without a reason.
@@ -205,6 +317,7 @@ export const makePlan = (
   model: string,
   quantity: number,
   skip: readonly string[] = [],
+  racks: RackChoice = NO_RACKS,
 ): Plan => {
   const eligible: Candidate[] = [];
   const refused: Refused[] = [];
@@ -222,7 +335,11 @@ export const makePlan = (
     }
   }
 
-  eligible.sort(byRank);
+  const together = byRack(eligible, racks);
+  eligible.sort(
+    (a, b) =>
+      Number(idle(b)) - Number(idle(a)) || together(a, b) || byRank(a, b),
+  );
   refused.sort((a, b) => byName(a.candidate.name, b.candidate.name));
 
   const wanted = Math.max(0, Math.floor(quantity));

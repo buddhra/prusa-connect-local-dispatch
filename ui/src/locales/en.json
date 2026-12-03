@@ -86,5 +86,6 @@
   "dispatch.refusal.other_filament": "Other filament",
   "dispatch.plan.loaded": "Filament: {materials}",
   "dispatch.plan.loaded_none": "No filament reported",
+  "dispatch.plan.rack": "Rack {id}",
   "dispatch.pick.holders_short": "{have} of {of}"
 }

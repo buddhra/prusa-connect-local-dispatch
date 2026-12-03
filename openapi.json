@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "dispatch",
-    "version": "0.7.9",
+    "version": "0.8.0",
     "description": "The shared queue of farm jobs. Every path is relative to the mount the host assigns, and the host serves this document rebased under it at <mount>/openapi.json. A refusal is a problem document whose code is one of faults.go."
   },
   "paths": {
@@ -18,6 +18,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "read-settings",
+        "summary": "The module's settings",
+        "description": "What the operator set for this module that the page needs: the sides of the room with their racks in order, and the size of a shelf. The host takes view_resource on the module's instance before this is called.",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
                 }
               }
             }
@@ -583,6 +602,29 @@
         },
         "required": [
           "state"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "rack_sides": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The sides of the room, each a list of racks in the order printers are taken from them. Empty when the operator set none."
+          },
+          "shelf_size": {
+            "type": "integer",
+            "description": "How many places make one shelf of a rack. Zero when a rack is not split."
+          }
+        },
+        "required": [
+          "rack_sides",
+          "shelf_size"
         ]
       }
     }

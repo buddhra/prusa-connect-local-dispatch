@@ -6,6 +6,7 @@ import {
   type DispatchDeps,
   entriesOf,
   isBlocked,
+  placesOf,
   reservedIn,
   scopeOf,
 } from './data/dispatch';
@@ -37,6 +38,7 @@ import {
   type Plan,
   tagsOf,
 } from './domain/plan';
+import { type Layout, NO_LAYOUT } from './domain/rack';
 
 const ROOT = 'usb';
 const NO_ENTRIES: ReadonlyMap<string, QueueEntry> = noEntries();
@@ -170,8 +172,16 @@ export class FarmState {
 
     return picked?.candidates === undefined
       ? undefined
-      : makePlan(picked.candidates, picked.model, picked.quantity);
+      : makePlan(picked.candidates, picked.model, picked.quantity, [], {
+          layout: this.layout,
+          held: [],
+          others: this.shared.jobs.flatMap((job) =>
+            placesOf(job, this.printers, true),
+          ),
+        });
   });
+  /** How the operator laid the racks out. */
+  layout = $state.raw<Layout>(NO_LAYOUT);
   /** The queue every person shares. */
   shared = $state.raw<SharedQueue>({ rev: 0, jobs: [] });
   /** The Print queue entries the last pass read, by id. */
@@ -192,6 +202,7 @@ export class FarmState {
       queues: options.queues,
       shared: options.shared,
       waits: this.#waits,
+      layout: () => this.layout,
       ...(options.now === undefined ? {} : { now: options.now }),
     };
   }
@@ -303,6 +314,16 @@ export class FarmState {
 
       await this.#read(false);
     });
+    try {
+      const settings = await this.#shared.settings();
+      this.layout = {
+        sides: settings.rack_sides,
+        shelfSize: settings.shelf_size,
+      };
+    } catch {
+      // A process from before the settings has no such route. No layout then.
+    }
+
     await this.pass();
   }
 

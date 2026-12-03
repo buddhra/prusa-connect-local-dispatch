@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { REFUSAL_REST_MS } from './data/dispatch';
+import { type Layout, NO_LAYOUT } from './domain/rack';
 import { FarmState } from './farm-state.svelte';
 import { fakeFarm, type FakePrinter, fakeShared, printer } from './test/fakes';
 
@@ -13,10 +14,11 @@ const home = (): FakePrinter[] => [
   printer('XL', 'XL', { 'usb/1-Assemblies/other_2h.bgcode': 10 }),
 ];
 
-const opened = async (printers: FakePrinter[]) => {
+const opened = async (printers: FakePrinter[], layout: Layout = NO_LAYOUT) => {
   const farm = fakeFarm(printers);
   let clock = 1_800_000_000_000;
   const shared = fakeShared(() => clock);
+  shared.layout = layout;
   const options = {
     fleet: farm.fleet,
     queues: farm.queues,
@@ -242,6 +244,63 @@ describe('adding a job', () => {
     expect(state.tree?.files[0]?.holders).toEqual(['id-MK4S1']);
     await send(state, 2);
     expect(farm.added.map((add) => add.printer)).toEqual(['MK4S1']);
+  });
+});
+
+describe('printers that stand in racks', () => {
+  const WINDOW: Layout = { sides: [['H'], ['I']], shelfSize: 3 };
+
+  const racked = (): FakePrinter[] => [
+    printer('404', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: A1'] }),
+    printer('405', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: A2'] }),
+    printer('440', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: H1'] }),
+    printer('441', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: H2'] }),
+  ];
+
+  it('sends to the rack the operator takes first, not the first name', async () => {
+    const { farm, state } = await opened(racked(), WINDOW);
+    await send(state, 2);
+
+    expect(farm.added.map((add) => add.printer)).toEqual(['440', '441']);
+  });
+
+  it('starts a second job on the other side of the room', async () => {
+    const printers = [
+      printer('440', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: H1'] }),
+      printer('441', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: H2'] }),
+      printer('446', 'MK4S', { [FILE]: 4096 }, { tags: ['rack: I1'] }),
+    ];
+    const { farm, state } = await opened(printers, WINDOW);
+    await send(state, 1);
+    await send(state, 1);
+
+    // The first went to H. H2 is ready too, but the second starts in I.
+    expect(farm.added.map((add) => add.printer)).toEqual(['440', '446']);
+  });
+
+  it('keeps a job to the rack it is already in', async () => {
+    const printers = racked();
+    // Only 405 is ready at first, so the job starts in rack A.
+    for (const other of [printers[0], printers[2], printers[3]]) {
+      if (other !== undefined) other.ready = false;
+    }
+    const { farm, state } = await opened(printers, WINDOW);
+    await send(state, 2);
+    expect(farm.added.map((add) => add.printer)).toEqual(['405']);
+
+    // Now 404 and 440 are ready. Rack H is at the head of a side, but the
+    // job is in rack A, so 404 gets the second copy.
+    printers[0]!.ready = true;
+    printers[2]!.ready = true;
+    await state.pass();
+
+    expect(farm.added.map((add) => add.printer)).toEqual(['405', '404']);
+  });
+
+  it('does not offer the rack tags as tags to pick by', async () => {
+    const { state } = await opened(racked());
+
+    expect(state.tags).toEqual([]);
   });
 });
 

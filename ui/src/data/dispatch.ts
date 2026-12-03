@@ -4,6 +4,7 @@
 // The shared queue reserves each printer first, so two pages that dispatch at
 // the same moment never give one printer two copies.
 import { makePlan } from '../domain/plan';
+import { type Layout, NO_LAYOUT, type Place, placeOf } from '../domain/rack';
 import {
   codeOf,
   type FleetApi,
@@ -29,6 +30,8 @@ export interface DispatchDeps {
   readonly waits?: Waits;
   /** Now, in milliseconds. */
   readonly now?: () => number;
+  /** How the operator laid the racks out. */
+  readonly layout?: () => Layout;
 }
 
 /** A copy in one of these states is still on a printer. */
@@ -195,6 +198,29 @@ export interface Dispatched {
  * One pass: record what the copies are doing, then serve the jobs in order.
  * Each job's waiting copies go to the best printers that can take one now.
  */
+/**
+ * Where a job has copies that are on a printer, and those that printed too
+ * unless only the `live` ones are asked for.
+ */
+export const placesOf = (
+  job: SharedJob,
+  printers: readonly Printer[],
+  live = false,
+): Place[] => {
+  const places: Place[] = [];
+  for (const copy of job.copies) {
+    if (LIVE.has(copy.state) || (!live && copy.state === 'done')) {
+      const tags = printers.find((printer) => printer.id === copy.device)?.tags;
+      const place = tags === undefined ? undefined : placeOf(tags);
+      if (place !== undefined) {
+        places.push(place);
+      }
+    }
+  }
+
+  return places;
+};
+
 export const dispatch = async (
   deps: DispatchDeps,
   printers: readonly Printer[],
@@ -232,6 +258,13 @@ export const dispatch = async (
       job.model,
       job.remaining,
       restingFor(job, now),
+      {
+        layout: deps.layout?.() ?? NO_LAYOUT,
+        held: placesOf(job, printers),
+        others: queue.jobs
+          .filter((other) => other.id !== job.id)
+          .flatMap((other) => placesOf(other, printers, true)),
+      },
     );
 
     for (const printer of plan.chosen) {

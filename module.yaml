@@ -8,7 +8,7 @@
 
 name: dispatch
 kind: sink
-version: 0.7.9
+version: 0.8.0
 license: MIT
 title: Dispatch
 summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each ready printer gets one job through Print queue.
@@ -33,6 +33,18 @@ require:
 needs:
   data: true
   memory_mib: 32
+
+# Where printers stand is a tag on each printer, `rack: H4`. This says which
+# rack's printers are taken first.
+options:
+  - key: rack_order
+    type: string
+    default: ""
+    summary: The racks in the order printers are taken from them, with commas between. A semicolon parts the sides of the room, such as H, G, F; I, J, K. Empty takes the fullest rack first.
+  - key: shelf_size
+    type: int
+    default: "0"
+    summary: How many places make one shelf of a rack. With 3, places 1 to 3 are one shelf and 4 to 6 the next. 0 does not split a rack.
 
 ui:
   # The built bundle's entry, relative to the bundle root.

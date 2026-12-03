@@ -105,3 +105,36 @@ What a job shows:
   printer's Print queue switch allows it.
 - A printer tagged `farm off` is never used.
 - To see everything on one printer, open **Print queue**.
+
+## Racks
+
+Dispatch takes printers that stand together before it spreads a batch over
+the room, so one batch is harvested in one visit.
+
+- **Say where each printer stands** with a tag on the printer: `rack: H4`
+  means rack H, place 4. Without the tag a printer is taken after every
+  printer that has one.
+- **Say how the room is laid out** under Settings, Extensions, Dispatch, on
+  the Settings tab:
+  - **Rack order**: the racks in the order printers are taken from them,
+    with commas between. A semicolon parts the sides of the room. For a
+    window between racks H and I, with the racks running away from it on
+    both sides: `H, G, F, E, D, C, B, A; I, J, K, L, M, N, O`.
+  - **Shelf size**: how many places make one shelf. With 3, places 1 to 3
+    are the top shelf and 4 to 6 the bottom one. With 0 a rack is not split.
+
+What a batch then does:
+
+- It starts at the head of a side that no other batch is printing on, and
+  stays on that side while the side has a ready printer. On an empty farm
+  the first batch starts in H and the next one in I, even when H still has
+  ready printers. With batches on both sides, a new one starts in the
+  nearest rack that has a ready printer.
+- In a rack it fills one shelf before the other, the fuller shelf first.
+- Once it has jobs somewhere, it takes the same shelf first, then the same
+  rack, then the same side.
+- A rack the order does not name comes after those it names.
+
+This only decides between printers that are ready. A ready printer is never
+left idle to wait for its rack or its side. An opened file shows each
+printer's place beside its filament.

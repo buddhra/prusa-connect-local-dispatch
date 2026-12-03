@@ -26,12 +26,19 @@ import (
 // manifest's, and the host holds the two to each other.
 const (
 	name    = "dispatch"
-	release = extension.Version("0.7.9")
+	release = extension.Version("0.8.0")
 )
 
 // Settings is what an operator writes under this instance's config block.
-// This module has no setting, so any key refuses the start.
-type Settings struct{}
+type Settings struct {
+	// RackOrder names the racks in the order printers are taken from them,
+	// separated by commas. A semicolon parts the sides of the room. Empty
+	// leaves the choice to the page.
+	RackOrder string `json:"rack_order"`
+	// ShelfSize is how many places make one shelf of a rack. Zero says a
+	// rack is not split.
+	ShelfSize int `json:"shelf_size"`
+}
 
 // openAPI is the fragment describing the route, with every path relative to
 // the mount. The host holds it to routesapi.ParseFragment at launch and serves
@@ -104,7 +111,12 @@ func methods() wirerpc.Methods {
 		},
 		// The host says where the data directory is before the first request.
 		wirerpc.MethodConfigure: wirerpc.ConfigureGranted(
-			func(_ context.Context, _ Settings, grants wirerpc.Grants) error {
+			func(_ context.Context, held Settings, grants wirerpc.Grants) error {
+				layout.Store(&Layout{
+					RackSides: sidesOf(held.RackOrder),
+					ShelfSize: max(0, held.ShelfSize),
+				})
+
 				if grants.Data == "" {
 					// Every route then answers NO_DATA, which says how to fix it.
 					fmt.Fprintf(os.Stderr, "%s was given no data directory and keeps no queue\n", name)
