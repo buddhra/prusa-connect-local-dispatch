@@ -44,17 +44,18 @@
   };
 </script>
 
-<!-- Three steps, the count, three steps, sharing the width. On a phone the
-     six steps would leave the count no room, so it gets a row of its own
+<!-- Three steps, the count, three steps. Each step is as wide as its text
+     and its padding, and the whole is only as wide as that row. On a phone
+     the six steps would leave the count no room, so it gets a row of its own
      above them. -->
-<div class="mx-auto flex w-full max-w-md flex-col items-center gap-1">
+<div class="mx-auto flex w-fit max-w-full flex-col items-center gap-1">
   <span class="text-xs text-muted-foreground">{t('dispatch.col.quantity')}</span
   >
   <div class="grid w-full grid-cols-6 gap-1 sm:grid-cols-8">
     {#each DOWN as by (by)}
       <Button
         variant="secondary"
-        class="min-h-11 min-w-0 px-0 tabular-nums"
+        class="min-h-11 min-w-0 px-4 tabular-nums"
         disabled={disabled || value < by}
         aria-label={t('dispatch.step.less', { count: by, name: label })}
         onclick={() => {
@@ -73,7 +74,7 @@
         min="0"
         {max}
         step="1"
-        class="min-h-11 text-center text-xl font-bold tabular-nums"
+        class="min-h-11 w-0 min-w-full text-center text-xl font-bold tabular-nums"
         aria-label={label}
         {value}
         {disabled}
@@ -101,7 +102,7 @@
     {#each UP as by (by)}
       <Button
         variant="secondary"
-        class="min-h-11 min-w-0 px-0 tabular-nums"
+        class="min-h-11 min-w-0 px-4 tabular-nums"
         disabled={disabled || value + by > max}
         aria-label={t('dispatch.step.more', { count: by, name: label })}
         onclick={() => {
@@ -113,6 +114,6 @@
     {/each}
   </div>
   {#if children}
-    <div class="mt-1 w-full">{@render children()}</div>
+    <div class="w-full">{@render children()}</div>
   {/if}
 </div>

@@ -301,7 +301,7 @@
     {/if}
   </span>
   <span
-    class="mt-auto grid grid-cols-3 gap-x-3 gap-y-2 border-t border-border pt-2"
+    class="mt-auto grid grid-cols-3 gap-x-3 gap-y-2 border-t border-border pt-2 lg:grid-cols-2"
   >
     {#each detailsOf(file) as part (part.label)}
       <span class="flex min-w-0 flex-col">
@@ -318,7 +318,7 @@
      dashboard draws it, and what the plan does with it. -->
 {#snippet planRow(printer: Candidate, tone: BadgeVariant, verdict: string)}
   <li
-    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border py-2"
+    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2"
   >
     <div class="flex min-w-0 flex-col">
       <span class="text-sm">{printer.name}</span>
@@ -750,99 +750,111 @@
           {t('dispatch.plan.back')}
         </Button>
       </CardHeader>
-      <CardContent class="flex flex-col gap-4">
-        <div class="flex flex-col gap-2">
-          {@render fileFacts(picked.file, false)}
+      <!-- On a wide screen the file, its quantity and Dispatch stay in a
+           narrow panel at the left while the printers scroll beside it. -->
+      <CardContent
+        class="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8"
+      >
+        <div class="flex flex-col gap-4 lg:sticky lg:top-4 lg:w-sm lg:shrink-0">
+          <div class="flex flex-col gap-2">
+            {@render fileFacts(picked.file, false)}
+          </div>
+
+          <QuantityStepper
+            value={picked.quantity}
+            label={t('dispatch.pick.copies_of', { name: picked.file.name })}
+            max={MAX_COPIES}
+            disabled={farm.busy && plan !== undefined}
+            onchange={(value: number) => {
+              farm.setPicked(value);
+            }}
+          >
+            <!-- Above the printers, so a long list never has to be scrolled to
+               reach it. Grey until there is a quantity to send. -->
+            <Button
+              class="min-h-11 w-full"
+              variant={picked.quantity === 0 || plan === undefined
+                ? 'secondary'
+                : 'default'}
+              disabled={farm.busy ||
+                plan === undefined ||
+                picked.quantity === 0}
+              onclick={() => void farm.dispatch()}
+            >
+              {#if farm.busy && plan !== undefined}<Spinner
+                  size="sm"
+                  tone="inherit"
+                />{/if}
+              {t('dispatch.plan.confirm')}
+            </Button>
+          </QuantityStepper>
         </div>
 
-        <QuantityStepper
-          value={picked.quantity}
-          label={t('dispatch.pick.copies_of', { name: picked.file.name })}
-          max={MAX_COPIES}
-          disabled={farm.busy && plan !== undefined}
-          onchange={(value: number) => {
-            farm.setPicked(value);
-          }}
-        >
-          <!-- Above the printers, so a long list never has to be scrolled to
-               reach it. Grey until there is a quantity to send. -->
-          <Button
-            class="min-h-11 w-full"
-            variant={picked.quantity === 0 || plan === undefined
-              ? 'secondary'
-              : 'default'}
-            disabled={farm.busy || plan === undefined || picked.quantity === 0}
-            onclick={() => void farm.dispatch()}
-          >
-            {#if farm.busy && plan !== undefined}<Spinner
-                size="sm"
-                tone="inherit"
-              />{/if}
-            {t('dispatch.plan.confirm')}
-          </Button>
-        </QuantityStepper>
-
-        {#if plan === undefined}
-          {#if farm.fault === undefined}
-            <ListingSkeleton label={t('dispatch.plan.asking')} rows={3} />
-          {/if}
-        {:else}
-          <section class="flex flex-col gap-3">
-            <h3 class="text-sm font-medium">{t('dispatch.plan.title')}</h3>
-            {#if picked.quantity > 0}
-              <p class="text-sm break-words">
-                {t('dispatch.plan.summary', {
-                  now: plan.chosen.length,
-                  wanted: picked.quantity,
-                })}
-              </p>
+        <div class="min-w-0 flex-1">
+          {#if plan === undefined}
+            {#if farm.fault === undefined}
+              <ListingSkeleton label={t('dispatch.plan.asking')} rows={3} />
             {/if}
+          {:else}
+            <section class="flex flex-col gap-3">
+              <h3 class="text-sm font-medium">{t('dispatch.plan.title')}</h3>
+              {#if picked.quantity > 0}
+                <p class="text-sm break-words">
+                  {t('dispatch.plan.summary', {
+                    now: plan.chosen.length,
+                    wanted: picked.quantity,
+                  })}
+                </p>
+              {/if}
 
-            {#if plan.shortfall > 0}
-              <Alert variant="info">
-                <AlertDescription>
-                  {t(
-                    plan.shortfall === 1
-                      ? 'dispatch.plan.waits_one'
-                      : 'dispatch.plan.waits',
-                    { count: plan.shortfall },
-                  )}
-                </AlertDescription>
-              </Alert>
-            {/if}
+              {#if plan.shortfall > 0}
+                <Alert variant="info">
+                  <AlertDescription>
+                    {t(
+                      plan.shortfall === 1
+                        ? 'dispatch.plan.waits_one'
+                        : 'dispatch.plan.waits',
+                      { count: plan.shortfall },
+                    )}
+                  </AlertDescription>
+                </Alert>
+              {/if}
 
-            <ul class="flex flex-col">
-              <!-- Every chosen printer is ready, so its print starts as soon
+              <ul class="grid grid-cols-1 gap-2 xl:grid-cols-2 2xl:grid-cols-3">
+                <!-- Every chosen printer is ready, so its print starts as soon
                    as it is added. -->
-              {#each plan.chosen as printer (printer.deviceId)}
-                {@render planRow(
-                  printer,
-                  'stateReady',
-                  t('dispatch.plan.starts_now'),
-                )}
-              {/each}
-              <!-- A ready printer the quantity does not reach. Before a
+                {#each plan.chosen as printer (printer.deviceId)}
+                  {@render planRow(
+                    printer,
+                    'stateReady',
+                    t('dispatch.plan.starts_now'),
+                  )}
+                {/each}
+                <!-- A ready printer the quantity does not reach. Before a
                    quantity is set that is every ready printer, and its own
                    READY state says all there is to say. -->
-              {#each plan.spare as printer (printer.deviceId)}
-                {@render planRow(
-                  printer,
-                  'stateQuiet',
-                  picked.quantity === 0 ? '' : t('dispatch.plan.spare'),
-                )}
-              {/each}
-              {#each plan.refused as row (row.candidate.deviceId)}
-                <!-- A printer that only waits to be ready is the one a person
+                {#each plan.spare as printer (printer.deviceId)}
+                  {@render planRow(
+                    printer,
+                    'stateQuiet',
+                    picked.quantity === 0 ? '' : t('dispatch.plan.spare'),
+                  )}
+                {/each}
+                {#each plan.refused as row (row.candidate.deviceId)}
+                  <!-- A printer that only waits to be ready is the one a person
                      can do something about, so it stands out. -->
-                {@render planRow(
-                  row.candidate,
-                  row.reason === 'not_ready' ? 'stateAttention' : 'stateQuiet',
-                  t(`dispatch.refusal.${row.reason}`),
-                )}
-              {/each}
-            </ul>
-          </section>
-        {/if}
+                  {@render planRow(
+                    row.candidate,
+                    row.reason === 'not_ready'
+                      ? 'stateAttention'
+                      : 'stateQuiet',
+                    t(`dispatch.refusal.${row.reason}`),
+                  )}
+                {/each}
+              </ul>
+            </section>
+          {/if}
+        </div>
       </CardContent>
     </Card>
   {/if}

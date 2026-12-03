@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.4
+
+- On a wide screen an opened file shows two columns: the file, its quantity
+  and Dispatch in a narrow panel at the left that stays in place, and the
+  printers beside it.
+- Each printer is a small card with its name, filament and state together.
+  The cards stand two or three across on a wide screen.
+- The quantity's step buttons are as wide as their text and its padding, and
+  the gaps between the count, the steps and Dispatch are equal.
+
 ## 0.7.3
 
 - Folders are listed one under another, as a printer lists them on its own
