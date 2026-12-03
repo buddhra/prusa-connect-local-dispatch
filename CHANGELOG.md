@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4
+
+- The search box has a magnifier icon at its start.
+
 ## 0.7.3
 
 - Folders are listed one under another, as a printer lists them on its own
