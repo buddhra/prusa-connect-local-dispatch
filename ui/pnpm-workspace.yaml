@@ -27,6 +27,10 @@ overrides:
   '@prusa/connect': 'link:../.prusa-connect/packages/typescript'
   '@prusa/connect-ui': 'link:../.prusa-connect/packages/svelte'
   '@prusa/frontend-standards': 'file:../.prusa-connect/packages/standards'
+  # ESLint's tooling asks for minimatch 10, which has two open advisories
+  # (fixed in 11.0.8). Development only: nothing of it is in the bundle.
+  # Delete this line once typescript-eslint and eslint ask for 11 themselves.
+  'minimatch@<11.0.8': '11.0.10'
 
 # Nothing publishes the packages to the public registry yet. Left on, pnpm
 # would try to fetch @prusa/connect from there and the install would fail.
