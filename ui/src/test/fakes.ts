@@ -24,6 +24,8 @@ export interface FakePrinter extends Printer {
   remainingSeconds?: number;
   /** The code the next add is refused with. */
   refuseAdd?: string;
+  /** The printer's reason for refusing to list any path. */
+  refuseList?: string;
 }
 
 export const printer = (
@@ -104,6 +106,15 @@ export const fakeFarm = (printers: FakePrinter[]): FakeFarm => {
     list: (device, path): Promise<Listing> => {
       calls.push(`list ${path}`);
       const held = byId(device);
+      if (held.refuseList !== undefined) {
+        return Promise.resolve({
+          self: listed(path, true),
+          items: [],
+          reading: false,
+          fault: held.refuseList,
+        });
+      }
+
       const size = held.files[path];
       if (size !== undefined) {
         return Promise.resolve({

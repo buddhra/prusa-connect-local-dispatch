@@ -240,7 +240,13 @@ export const readTree = async (
       return;
     }
 
-    if (listing.reading) {
+    // A printer that refused to list, as one in an error state does, is
+    // named too. One that only lacks this folder holds nothing here, and is
+    // not.
+    if (
+      listing.reading ||
+      (listing.fault !== undefined && !saysMissing(listing.fault))
+    ) {
       silent.push(printer.name);
 
       return;

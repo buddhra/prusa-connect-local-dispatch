@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.9
+
+- A printer that refuses to list its files, as one in an error state does,
+  is named in the line of printers that did not answer.
+- A batch that ended with a failed job is marked **Failed**, where it said
+  **Finished**.
+- A batch of one says "1 job".
+
 ## 0.7.8
 
 - The release archive holds Prusa Connect's licence as

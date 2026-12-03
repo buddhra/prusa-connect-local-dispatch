@@ -50,6 +50,8 @@
   "dispatch.refusal.not_ready": "Not ready",
   "dispatch.queue.heading": "{place}. {name}",
   "dispatch.queue.counts": "{model}. {quantity} jobs: {done} done, {printing} printing, {staged} on a printer waiting to start, {waiting} waiting for a printer, {failed} failed. Added by {by}.",
+  "dispatch.queue.counts_one": "{model}. 1 job: {done} done, {printing} printing, {staged} on a printer waiting to start, {waiting} waiting for a printer, {failed} failed. Added by {by}.",
+  "dispatch.queue.failed": "Failed",
   "dispatch.queue.cancelled": "Cancelled",
   "dispatch.queue.finished": "Finished",
   "dispatch.queue.up": "Move {name} up",

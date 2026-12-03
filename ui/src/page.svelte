@@ -374,6 +374,10 @@
                     <Badge variant="outline"
                       >{t('dispatch.queue.cancelled')}</Badge
                     >
+                  {:else if finished && count(job, 'failed') > 0}
+                    <Badge variant="stateFault"
+                      >{t('dispatch.queue.failed')}</Badge
+                    >
                   {:else if finished}
                     <Badge variant="success"
                       >{t('dispatch.queue.finished')}</Badge
@@ -381,19 +385,24 @@
                   {/if}
                 </p>
                 <p class="text-xs text-muted-foreground">
-                  {t('dispatch.queue.counts', {
-                    model:
-                      job.tag === undefined
-                        ? job.model
-                        : `${job.model}, ${job.tag}`,
-                    quantity: job.quantity,
-                    done: count(job, 'done'),
-                    printing: count(job, 'printing'),
-                    staged: count(job, 'queued', 'claimed'),
-                    waiting: job.remaining,
-                    failed: count(job, 'failed'),
-                    by: person(job.created_by),
-                  })}
+                  {t(
+                    job.quantity === 1
+                      ? 'dispatch.queue.counts_one'
+                      : 'dispatch.queue.counts',
+                    {
+                      model:
+                        job.tag === undefined
+                          ? job.model
+                          : `${job.model}, ${job.tag}`,
+                      quantity: job.quantity,
+                      done: count(job, 'done'),
+                      printing: count(job, 'printing'),
+                      staged: count(job, 'queued', 'claimed'),
+                      waiting: job.remaining,
+                      failed: count(job, 'failed'),
+                      by: person(job.created_by),
+                    },
+                  )}
                 </p>
               </div>
               <div class="flex shrink-0 items-center gap-1">

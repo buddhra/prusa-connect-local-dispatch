@@ -245,6 +245,21 @@ describe('adding a job', () => {
   });
 });
 
+describe('a printer that refuses to list', () => {
+  it('is named as not answering, and its files are not counted', async () => {
+    const printers = home();
+    if (printers[0] !== undefined) {
+      printers[0].refuseList = "Won't accept commands in error state";
+    }
+    const { state } = await opened(printers);
+
+    expect(state.shown.silent).toEqual(['MK4S1']);
+    expect(state.tree?.files.map((file) => file.holders)).toEqual([
+      ['id-MK4S2'],
+    ]);
+  });
+});
+
 describe('finding a file', () => {
   it('opens on the first printer type, or the one looked at last', async () => {
     const farm = fakeFarm(home());

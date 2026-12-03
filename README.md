@@ -53,8 +53,8 @@ a server the Home Assistant integration manages.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.7.8",
-     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.7.8/dispatch-0.7.8.tar.gz",
+     "version": "0.7.9",
+     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.7.9/dispatch-0.7.9.tar.gz",
      "sha256": "<the 64 hex digits>",
      "approve": true
    }
@@ -73,8 +73,8 @@ repository has to be public for this, or use way B.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.7.8",
-     "from": "/config/prusa_connect/dispatch-0.7.8.tar.gz",
+     "version": "0.7.9",
+     "from": "/config/prusa_connect/dispatch-0.7.9.tar.gz",
      "approve": true
    }
    ```
@@ -87,7 +87,7 @@ where the integration mounts `/config`.
 Where the `prusa-connect` binary can be run, the same install is:
 
 ```bash
-prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.7.8 -from dispatch-0.7.8.tar.gz -approve
+prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.7.9 -from dispatch-0.7.9.tar.gz -approve
 ```
 
 ### Update and remove
