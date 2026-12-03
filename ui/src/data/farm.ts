@@ -428,7 +428,11 @@ export const readCandidates = async (
       );
     const worthAsking =
       options.askAll === true ||
-      (!hasWaiting && printer.model.toLowerCase() === file.model.toLowerCase());
+      (!hasWaiting &&
+        queue?.printer.ready === true &&
+        queue.printer.free &&
+        entries.length === 0 &&
+        printer.model.toLowerCase() === file.model.toLowerCase());
     // A printer that is away is not asked: its listing is forgotten.
     const { presence } =
       printer.connected && worthAsking

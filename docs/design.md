@@ -42,8 +42,13 @@ The page does not offer that today.
 
 - Nothing of a new job is queued until the person presses **Add to queue** on
   the plan.
+- A copy goes **only to a printer that starts it at once**: the printer is
+  free, nothing is in its Print queue and its bed is marked clear (Print
+  queue's `ready`). Nothing is put behind a running print or onto a printer
+  that is not marked ready. The copy stays in the farm queue, so it goes to
+  whichever printer is ready first and its order can still change.
 - A printer holds **one farm copy that has not started**. A printer with any
-  file waiting in its Print queue gets no copy. It may be printing.
+  file waiting in its Print queue gets no copy.
 - A printer gets a copy only if it holds the exact file: the same path **and
   the same size**, asked of the printer just before sending.
 - A printer of another model never gets a copy, even if it holds the path.
@@ -73,10 +78,10 @@ A printer is left out, with the reason shown in the plan, when it:
 | Needs attention | has an issue of severity error, or is in ATTENTION or ERROR |
 | You may not change its queue | the person may not print on it |
 | Already has a file waiting | a file waits in its Print queue, or the farm queue reserved it |
+| Not ready | is printing, has something in its queue, or its bed is not marked clear |
 | Did not answer about the file | did not answer in time, or reports no drive |
 
-The rest are ranked: free printers with an empty queue first, then the least
-work ahead, then the name.
+The rest are ready, and are taken by name.
 
 ## Decisions
 
@@ -87,7 +92,7 @@ Answered by Matthew:
 | Where the module lives | `github.com/buddhra/prusa-connect-local-dispatch` |
 | One queue or one per person | One farm queue, shared and edited by all users |
 | What the queue is | A real waiting queue, with reorder, change quantity and cancel |
-| When copies are sent | At once to eligible printers when a job is added |
+| When copies are sent | Only to ready printers, where the print starts at once. Changed in 0.5.0: before, a printer that was printing or not marked ready also got one file staged |
 | Who may use it | Users with operator or admin access |
 
 **Not answered yet.** Built on these defaults. Each is easy to change.
@@ -97,14 +102,19 @@ Answered by Matthew:
 | Which XLs are XL+, and tag or detect? | Type is the server's `model`, and the file itself is the check. An optional tag narrows the printers | Tag the printers and pick the tag when adding a job |
 | Start by itself when the bed is clear? | Not touched. Print queue's per-printer switch decides | Turn the switch on per printer in Print queue |
 | Excluded printers | The tag `farm off` | `EXCLUDE_TAG` in `ui/src/domain/plan.ts` |
-| How deep a printer's queue may get | One waiting file | `hasWaiting` in `ui/src/data/farm.ts` |
+| How deep a printer's queue may get | Nothing waits on a printer | `startsNow` in `ui/src/domain/plan.ts` |
 | A failed print | Not sent again by itself | `counts` in `queue.go` |
 
 ## Known limits
 
 - **No page open, no sending.** See above. A wall screen left on the page is
-  enough. Sending without any page needs Print queue to accept a module as
-  the sender, which it does not today.
+  enough. Since copies go only to ready printers, nothing is staged ahead:
+  a printer marked ready with no page open stays idle until a page opens.
+  Sending without any page needs the process to do the sending, either with
+  a person's token (Print queue refuses a service account) or by starting
+  prints through the core itself. Neither is built or tested.
+- **A printer with no ready state gets nothing.** Only a Prusa printer with
+  Buddy firmware can be marked ready.
 - **Operator access is the server's decision.** A change takes the right to
   operate this module and Print queue. Only an administrator account was
   tested. Whether a plain operator role reaches both is to be checked on the
@@ -119,9 +129,8 @@ Answered by Matthew:
   folders. Under **All** it does this for every
   printer type in turn.
 - **A ready printer starts at once.** Adding a file to a printer whose bed is
-  marked clear and whose queue is empty starts the print. The plan marks these
-  printers "Print now". Every other printer that is given a print says
-  "Print when ready".
+  marked clear and whose queue is empty starts the print. These are the only
+  printers that get one, and the plan marks them "Print now".
 - **Print queue's history is short** (10 prints per printer by default). If no
   page is open while a copy prints and ten more prints end on that printer,
   the result is no longer readable and the copy shows as failed.

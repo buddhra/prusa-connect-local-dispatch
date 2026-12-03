@@ -341,7 +341,7 @@ describe('finding a file', () => {
 });
 
 describe('the shared queue', () => {
-  it('holds the copies no printer can take and sends them as printers free up', async () => {
+  it('holds the copies no printer can take and sends them as printers get ready', async () => {
     const { farm, state } = await opened(home());
     await send(state, 5);
 
@@ -353,10 +353,24 @@ describe('the shared queue', () => {
     expect(await state.pass()).toBe(0);
     expect(farm.added).toHaveLength(2);
 
-    // MK4S1 starts its copy. It has nothing waiting now, so it takes the next.
+    // MK4S1 starts its copy. A printer that prints is not ready, so it gets
+    // nothing behind its print.
     const first = farm.printers[0]?.entries?.[0];
     if (first === undefined) throw new Error('no entry');
     farm.printers[0]!.entries = [{ ...first, state: 'printing' }];
+    farm.printers[0]!.free = false;
+    farm.printers[0]!.ready = false;
+
+    expect(await state.pass()).toBe(0);
+    expect(farm.added).toHaveLength(2);
+
+    // The print ends and a person marks the bed clear: it takes the next.
+    farm.printers[0]!.entries = [];
+    farm.printers[0]!.history = [
+      { ...first, state: 'ended', outcome: 'finished' },
+    ];
+    farm.printers[0]!.free = true;
+    farm.printers[0]!.ready = true;
 
     expect(await state.pass()).toBe(1);
     expect(farm.added.map((add) => add.printer)).toEqual([
@@ -365,7 +379,7 @@ describe('the shared queue', () => {
       'MK4S1',
     ]);
     expect(placed(state)).toEqual([
-      ['MK4S1', 'printing'],
+      ['MK4S1', 'done'],
       ['MK4S2', 'queued'],
       ['MK4S1', 'queued'],
     ]);
@@ -406,10 +420,13 @@ describe('the shared queue', () => {
       before[1],
     ]);
 
-    // One printer starts its copy and can take one more: the moved job gets it.
+    // One printer ends its print and is ready again: the moved job gets it.
     const entry = farm.printers[0]?.entries?.[0];
     if (entry === undefined) throw new Error('no entry');
-    farm.printers[0]!.entries = [{ ...entry, state: 'printing' }];
+    farm.printers[0]!.entries = [];
+    farm.printers[0]!.history = [
+      { ...entry, state: 'ended', outcome: 'finished' },
+    ];
     await state.pass();
 
     expect(placed(state, 1)).toEqual([['MK4S1', 'queued']]);

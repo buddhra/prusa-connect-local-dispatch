@@ -187,6 +187,23 @@
   const readyText = (printer: { ready: boolean }): string =>
     t(printer.ready ? 'dispatch.plan.ready' : 'dispatch.plan.not_ready');
 
+  // The small line under a printer's name in the plan. A printer refused
+  // only for not being ready says so in its chip, so the line does not
+  // repeat it.
+  const subtext = (
+    printer: Candidate,
+    load: boolean,
+    verdict: string,
+  ): string => {
+    if (verdict === t('dispatch.refusal.not_ready')) {
+      return printer.queued > 0 ? queueText(printer) : '';
+    }
+
+    return load
+      ? `${readyText(printer)} · ${queueText(printer)}`
+      : readyText(printer);
+  };
+
   const folderOf = (path: string): string =>
     path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
@@ -211,9 +228,7 @@
     <div class="flex min-w-0 flex-col">
       <span class="text-sm">{printer.name}</span>
       <span class="text-xs text-muted-foreground">
-        {load
-          ? `${readyText(printer)} · ${queueText(printer)}`
-          : readyText(printer)}
+        {subtext(printer, load, verdict)}
       </span>
     </div>
     <div class="flex flex-wrap items-center justify-end gap-1">
@@ -683,20 +698,14 @@
             {/if}
 
             <ul class="flex flex-col">
+              <!-- Every chosen printer is ready, so its print starts as soon
+                   as it is added. -->
               {#each job.plan.chosen as printer (printer.deviceId)}
-                <!-- A printer that is free, marked ready and has nothing queued
-                     starts the print as soon as it is added. -->
-                {@const now =
-                  printer.ready && printer.free && printer.queued === 0}
                 {@render planRow(
                   printer,
                   true,
-                  now ? 'stateReady' : 'stateAttention',
-                  t(
-                    now
-                      ? 'dispatch.plan.starts_now'
-                      : 'dispatch.plan.gets_copy',
-                  ),
+                  'stateReady',
+                  t('dispatch.plan.starts_now'),
                 )}
               {/each}
               {#each job.plan.spare as printer (printer.deviceId)}
@@ -708,10 +717,12 @@
                 )}
               {/each}
               {#each job.plan.refused as row (row.candidate.deviceId)}
+                <!-- A printer that only waits to be ready is the one a person
+                     can do something about, so it stands out. -->
                 {@render planRow(
                   row.candidate,
                   false,
-                  'stateQuiet',
+                  row.reason === 'not_ready' ? 'stateAttention' : 'stateQuiet',
                   t(`dispatch.refusal.${row.reason}`),
                 )}
               {/each}

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+A print goes only to a printer that is ready.
+
+- A printer gets a copy only when it is free, its queue is empty and its bed
+  is marked clear, so every print sent starts at once. Before, a printer
+  that was printing or not marked ready also got one file put on its queue.
+- The other copies stay in the farm queue and go to whichever printer is
+  ready first.
+- In **Review queue** a printer that holds the file but is not ready shows
+  **Not ready**. **Print when ready** is gone.
+- A printer marked ready gets its next print only while a Dispatch page is
+  open somewhere.
+
 ## 0.4.0
 
 The page fits a phone, and a file is added from its own card.

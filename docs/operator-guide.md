@@ -1,11 +1,18 @@
 # Dispatch: operator guide
 
 The queue is one list that every operator shares. You add jobs: a file and how
-many copies. Printers that can take the file get one copy each at once. The
-rest wait in the queue and go out as printers become free.
+many copies. Each printer that holds the file and is **ready** gets one copy,
+and the print starts at once. The rest wait in the queue and go out as
+printers become ready.
+
+A printer is ready when it is free, its queue is empty and its bed is marked
+clear: on the printer's screen, or with **Set ready** on its Queue tab.
+Nothing is put behind a running print or onto a printer whose bed is not
+marked clear.
 
 **Keep this page open on at least one screen.** Waiting copies are only sent
-while somebody has the page open.
+while somebody has the page open, so a printer you mark ready starts its
+next print within about 20 seconds only if a page is open.
 
 ## Add to the queue
 
@@ -49,9 +56,10 @@ marked clear in Print queue.
 
 - **Print now**: the printer is free, its bed is marked clear and its queue
   is empty, so the print starts as soon as you add.
-- **Print when ready**: the print goes onto that printer's queue as soon as
-  you add, and starts once the printer is free and marked ready.
-- **Not needed**: it could take a copy, but you asked for fewer.
+- **Not ready**: the printer holds the file but is printing, has something
+  in its queue, or its bed is not marked clear. It gets nothing now. A
+  waiting copy goes to it, or to another printer, once one is ready.
+- **Not needed**: it is ready, but you asked for fewer.
 - Anything else is the reason it is left out, such as **File missing**,
   **Already has a file waiting**, **Needs attention** or **Not connected**.
 
@@ -65,14 +73,15 @@ Each job shows its place, its counts, and its copies with their printers.
 
 | you want to | do this |
 |---|---|
-| serve a job sooner or later | **Up** or **Down**. This changes which job gets the next free printer. Copies already on printers stay |
+| serve a job sooner or later | **Up** or **Down**. This changes which job gets the next ready printer. Copies already on printers stay |
 | print more or fewer | change the number beside the job. It cannot go below the copies that already have a printer |
 | stop a job | **Cancel job**. Its waiting copies are taken off their printers. A copy that is printing finishes |
 | tidy up | **Remove from list** on a finished or cancelled job |
 
 What a copy shows:
 
-- **Waiting to start**: it is in the printer's Print queue.
+- **Waiting to start**: it is in the printer's Print queue. This is rare
+  now: a copy goes only to a ready printer, which starts it at once.
 - **Printing**, **Done**.
 - **Failed or cancelled**: the print did not finish. It is not sent again by
   itself. Raise the job's number to print another.

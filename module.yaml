@@ -8,10 +8,10 @@
 
 name: dispatch
 kind: sink
-version: 0.4.0
+version: 0.5.0
 license: MIT
 title: Dispatch
-summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each free printer gets one copy through Print queue.
+summary: One shared queue of farm jobs. Pick a print file that is already on the printers, type a quantity, and each ready printer gets one copy through Print queue.
 codeowner: buddhra
 
 # The wire major this process speaks, and the document that describes its routes.

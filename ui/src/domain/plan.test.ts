@@ -10,7 +10,7 @@ const candidate = (name: string, more: Partial<Candidate> = {}): Candidate => ({
   connected: true,
   state: 'IDLE',
   free: true,
-  ready: false,
+  ready: true,
   errors: [],
   mayChange: true,
   queued: 0,
@@ -34,38 +34,43 @@ describe('who may get a copy', () => {
     [{ mayChange: false }, 'no_permission'],
     [{ hasWaiting: true }, 'has_waiting'],
     [{ hasWaiting: true, file: 'unknown' as const }, 'has_waiting'],
+    [{ ready: false }, 'not_ready'],
+    [{ state: 'PRINTING', free: false }, 'not_ready'],
+    [{ queued: 1 }, 'not_ready'],
+    [{ ready: false, file: 'unknown' as const }, 'not_ready'],
   ])('refuses %j as %s', (more, reason) => {
     expect(refusalOf(candidate('401', more), 'MK4S')).toBe(reason);
   });
 
-  it('takes a printer that is printing, behind its print', () => {
-    expect(
-      refusalOf(candidate('401', { state: 'PRINTING', free: false }), 'MK4S'),
-    ).toBeUndefined();
+  it('takes a printer that is ready, free and has nothing queued', () => {
+    expect(refusalOf(candidate('401'), 'MK4S')).toBeUndefined();
   });
 });
 
 describe('the plan', () => {
-  it('puts idle printers first, then the least work, then the name', () => {
+  it('chooses ready printers by name and leaves the rest to wait', () => {
     const plan = makePlan(
       [
         candidate('410', { queued: 2, loadSeconds: 9000 }),
         candidate('403', { state: 'PRINTING', free: false, loadSeconds: 600 }),
         candidate('402'),
         candidate('401'),
-        candidate('405', { queued: 1, loadSeconds: 3000 }),
+        candidate('405', { ready: false }),
+        candidate('404'),
       ],
       'MK4S',
-      4,
+      2,
     );
 
-    expect(plan.chosen.map((chosen) => chosen.name)).toEqual([
-      '401',
-      '402',
-      '403',
-      '405',
-    ]);
-    expect(plan.spare.map((spare) => spare.name)).toEqual(['410']);
+    expect(plan.chosen.map((chosen) => chosen.name)).toEqual(['401', '402']);
+    expect(plan.spare.map((spare) => spare.name)).toEqual(['404']);
+    expect(plan.refused.map((row) => [row.candidate.name, row.reason])).toEqual(
+      [
+        ['403', 'not_ready'],
+        ['405', 'not_ready'],
+        ['410', 'not_ready'],
+      ],
+    );
     expect(plan.shortfall).toBe(0);
   });
 

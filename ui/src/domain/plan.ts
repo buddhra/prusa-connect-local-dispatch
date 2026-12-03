@@ -19,7 +19,8 @@ export type Refusal =
   | 'file_missing'
   | 'file_differs'
   | 'file_unknown'
-  | 'has_waiting';
+  | 'has_waiting'
+  | 'not_ready';
 
 /** One printer as the plan sees it. */
 export interface Candidate {
@@ -153,6 +154,13 @@ export const refusalOf = (
     return 'has_waiting';
   }
 
+  // A print is sent only where it starts at once: the bed is marked clear,
+  // the printer is free and nothing is in its queue. Until then the copy
+  // stays in the shared queue, for whichever printer is ready first.
+  if (!startsNow(candidate)) {
+    return 'not_ready';
+  }
+
   if (candidate.file === 'unknown') {
     return 'file_unknown';
   }
@@ -162,6 +170,13 @@ export const refusalOf = (
 
 const idle = (candidate: Candidate): boolean =>
   candidate.free && candidate.queued === 0;
+
+/** True when a file added to this printer's queue starts at once. */
+export const startsNow = (candidate: {
+  readonly ready: boolean;
+  readonly free: boolean;
+  readonly queued: number;
+}): boolean => candidate.ready && candidate.free && candidate.queued === 0;
 
 /** Idle printers first, then the least work ahead, then the name. */
 export const byRank = (a: Candidate, b: Candidate): number =>

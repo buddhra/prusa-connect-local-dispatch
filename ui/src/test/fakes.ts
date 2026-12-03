@@ -84,7 +84,7 @@ export const fakeFarm = (printers: FakePrinter[]): FakeFarm => {
       state: held.state ?? 'IDLE',
       connected: held.connected,
       free: held.free ?? true,
-      ready: held.ready ?? false,
+      ready: held.ready ?? true,
     },
     may_change: held.mayChange ?? true,
     starts_alone: false,
