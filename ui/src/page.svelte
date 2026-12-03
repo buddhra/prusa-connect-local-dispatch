@@ -675,9 +675,10 @@
               <EmptyState size="sm" heading={t(nothingHere())} />
             {/if}
           {:else}
-            <!-- One card for each file, so nothing is wider than a phone. -->
+            <!-- Folders one under another, as a printer lists them on its own
+                 screen, then one card for each file. -->
             {#if farm.shown.folders.length > 0}
-              <ul class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <ul class="flex flex-col gap-1">
                 {#each farm.shown.folders as folder (folder.path)}
                   <li>
                     <Button

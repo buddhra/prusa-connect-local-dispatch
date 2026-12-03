@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- Folders are listed one under another, as a printer lists them on its own
+  screen. Before, they sat two or three across on a wide screen.
+
 ## 0.7.2
 
 - On a file's screen the **Dispatch** button sits right under the quantity,
