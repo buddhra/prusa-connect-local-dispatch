@@ -101,6 +101,16 @@ export interface PlannedJob extends Wanted {
   readonly plan: Plan;
 }
 
+/**
+ * The file the person opened, with how many copies they ask for and what
+ * every printer said about it. The printers are asked once, when the file is
+ * opened, and are undefined until they have answered.
+ */
+export interface Picked extends Wanted {
+  readonly file: ShownFile;
+  readonly candidates: readonly Candidate[] | undefined;
+}
+
 /** The most copies of one file a person may ask for at once. */
 export const MAX_COPIES = 999;
 
@@ -152,6 +162,16 @@ export class FarmState {
   /** The plans on screen, one for each wanted file, in the order they were asked for. */
   plans = $state.raw<readonly PlannedJob[]>([]);
   step = $state<Step>('pick');
+  /** The file the person opened from the list, or undefined on the list. */
+  picked = $state.raw<Picked | undefined>(undefined);
+  /** Who gets a copy of the opened file at once, for the quantity asked. */
+  readonly pickedPlan = $derived.by((): Plan | undefined => {
+    const picked = this.picked;
+
+    return picked?.candidates === undefined
+      ? undefined
+      : makePlan(picked.candidates, picked.model, picked.quantity);
+  });
   /** The queue every person shares. */
   shared = $state.raw<SharedQueue>({ rev: 0, jobs: [] });
   /** The Print queue entries the last pass read, by id. */
@@ -553,6 +573,93 @@ export class FarmState {
   }
 
   /**
+   * Opens one file: the list gives way to the file, with a quantity of one
+   * and, once every printer has answered about it, who would get a copy at
+   * once. Nothing is queued.
+   */
+  async pick(file: ShownFile): Promise<void> {
+    const wanted = {
+      file,
+      quantity: 1,
+      model: file.model,
+      tag: this.tag,
+    };
+    const key = itemKey(wanted);
+    this.picked = { ...wanted, candidates: undefined };
+    this.submitted = undefined;
+    this.step = 'preview';
+
+    await this.pass();
+    await this.#guard(async () => {
+      const board = await this.#queues.readBoard();
+      const candidates = await readCandidates(
+        this.#fleet,
+        board,
+        scopeOf(this.printers, wanted.tag),
+        {
+          path: file.path,
+          size: file.size,
+          model: wanted.model,
+          ...(file.estimatedSeconds === undefined
+            ? {}
+            : { estimatedSeconds: file.estimatedSeconds }),
+        },
+        {
+          reserved: reservedIn(this.shared),
+          askAll: true,
+          waits: this.#waits,
+        },
+      );
+      // The person may have gone back, or opened another file, meanwhile.
+      const now = this.picked;
+      if (now !== undefined && itemKey(now) === key) {
+        this.picked = { ...now, candidates };
+      }
+    });
+  }
+
+  /** Sets how many copies of the opened file the person asks for. */
+  setPicked(quantity: number): void {
+    const picked = this.picked;
+    if (picked === undefined) {
+      return;
+    }
+
+    const copies = Number.isFinite(quantity)
+      ? Math.min(MAX_COPIES, Math.max(0, Math.floor(quantity)))
+      : 0;
+    this.picked = { ...picked, quantity: copies };
+  }
+
+  /**
+   * Adds the opened file to the shared queue as one job, runs a pass and
+   * goes back to the list. A refused add keeps the file open.
+   */
+  async dispatch(): Promise<void> {
+    const picked = this.picked;
+    const plan = this.pickedPlan;
+    if (picked === undefined || plan === undefined || picked.quantity === 0) {
+      return;
+    }
+
+    this.plans = [
+      {
+        file: picked.file,
+        quantity: picked.quantity,
+        model: picked.model,
+        tag: picked.tag,
+        plan,
+      },
+    ];
+    await this.submit();
+    if (this.submitted === undefined) {
+      this.plans = [];
+    } else {
+      this.picked = undefined;
+    }
+  }
+
+  /**
    * Adds one job for each planned file to the end of the shared queue, in
    * order, and runs a pass. A refused add stops there: the files before it
    * are added, and the rest stay wanted.
@@ -606,6 +713,8 @@ export class FarmState {
   /** Back from the plan to the file list, keeping what is wanted. */
   back(): void {
     this.step = 'pick';
+    this.picked = undefined;
+    this.plans = [];
   }
 
   async #change(work: () => Promise<SharedQueue>): Promise<void> {

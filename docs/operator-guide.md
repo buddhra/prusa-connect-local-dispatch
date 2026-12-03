@@ -26,33 +26,27 @@ next print within about 20 seconds only if a page is open.
    below it. Under **All** it searches every printer type, and each file it
    finds says which type it is for. The first search takes a moment while
    the folders are read.
-4. Each file is a card. Set **Quantity** with **+1** and **+3**, take away
-   with **-1** and **-3**, or tap the number and type it. A phone shows its
-   number pad.
-5. Press **Dispatch** on that card. It is grey until the quantity is
-   above 0. It shows the plan, and nothing is queued until you confirm
-   there.
-
-What a card says:
-
-- **First line**: the file's name before the version, and **Dispatch**.
-  Point at the name for the full file name. A file found by a search in a
-  folder further down has that folder under its name, and its printer type when you searched
-  under **All**.
-- **Quantity**: how many copies you want.
-- **Bottom line**: the version, the print time, the size, and how many
-  printers of that type hold this exact file. Only those printers can get a
-  copy.
+4. Each file is a card with its name, version, print time, size and how
+   many printers hold it. Tap the card to open the file.
 
 A file you promoted in the last few minutes may not show yet. Press
 **Refresh**. If one name shows as two rows with different sizes, the
 printers hold two versions: wait for the sync to finish.
 
-## Review queue
+## The file's screen
 
-Nothing is sent yet. The list shows every printer for that file: Under each
-name is its state and **Ready** or **Not ready**, which is whether its bed is
-marked clear in Print queue.
+The list gives way to the one file you tapped. Nothing is sent yet.
+
+1. Set **Quantity** with **+1** and **+3**, take away with **-1** and
+   **-3**, or tap the number and type it. A phone shows its number pad. It
+   starts at 1.
+2. Read **Printers**. It lists every printer for that file and changes as
+   you change the quantity. Under each name is **Ready** or **Not ready**,
+   which is whether its bed is marked clear in Print queue.
+3. Press **Dispatch** and the number to add the job. **Back to files**
+   leaves without adding anything.
+
+What a printer shows:
 
 - **Print now**: the printer is free, its bed is marked clear and its queue
   is empty, so the print starts as soon as you add.
@@ -63,9 +57,9 @@ marked clear in Print queue.
 - Anything else is the reason it is left out, such as **File missing**,
   **Already has a file waiting**, **Needs attention** or **Not connected**.
 
-A blue box says how many copies will wait in the queue. Press **Add to
-queue** to add the job, or **Back** to change something. A quantity you set
-on another card stays there until you add that file too.
+A blue box says how many copies will wait in the queue. The printers are
+asked about the file once, when you open it: go back and open the file again
+to ask them again.
 
 ## Work with the queue
 

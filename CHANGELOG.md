@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+A file is opened before anything is set on it.
+
+- **Browse files** is a plain list of file cards. The quantity buttons and
+  the Dispatch button are gone from the cards, so the list no longer looks
+  as if several files could be set at once.
+- Tapping a card opens that file on one screen: its quantity, starting at
+  1, and the printers below it, which change as the quantity changes.
+  **Dispatch** and the number adds the job. **Back to files** returns to
+  the list.
+- The separate **Review queue** step is gone.
+
 ## 0.5.0
 
 A print goes only to a printer that is ready.

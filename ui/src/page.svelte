@@ -24,6 +24,7 @@
     SelectTrigger,
     SelectValue,
     Spinner,
+    Tile,
     ToggleGroup,
     ToggleGroupItem,
   } from '@prusa/connect-ui/primitives';
@@ -213,6 +214,39 @@
   const sizeText = (bytes: number): string =>
     `${(bytes / 1_048_576).toFixed(1)} MB`;
 </script>
+
+<!-- What a file is: its name, where it lies when that is not the folder on
+     screen, and along the bottom its version, time, size and holders. -->
+{#snippet fileFacts(file: ShownFile, typed: boolean, arrow: boolean)}
+  {@const folder = below(folderOf(file.path))}
+  <span class="flex items-start justify-between gap-2">
+    <span class="flex min-w-0 flex-col gap-1">
+      <span class="text-sm font-medium break-words" title={file.name}>
+        {titleInName(file.name)}
+      </span>
+      {#if typed || folderOf(file.path) !== farm.path}
+        <span
+          class="flex flex-wrap items-center gap-1 text-xs break-words text-muted-foreground"
+        >
+          {#if typed}
+            <Badge variant="outline" mono>{file.model}</Badge>
+          {/if}
+          {folder.replaceAll('/', ' / ')}
+        </span>
+      {/if}
+    </span>
+    {#if arrow}
+      <span aria-hidden="true" class="text-muted-foreground">›</span>
+    {/if}
+  </span>
+  <span
+    class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground"
+  >
+    {#each detailsOf(file) as part, at (at)}
+      <span>{part}</span>
+    {/each}
+  </span>
+{/snippet}
 
 <!-- One printer of the plan: its name and whether it is ready, then the chip
      of its state, as the dashboard draws it, and what the plan does with it. -->
@@ -425,7 +459,7 @@
     </Alert>
   {/if}
 
-  {#if farm.step === 'pick'}
+  {#if farm.picked === undefined}
     <Card>
       <CardHeader>
         <div class="flex w-full items-center justify-between gap-2">
@@ -603,62 +637,22 @@
             {/if}
             <ul class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
               {#each farm.shown.files as file (`${file.model}:${file.path}:${String(file.size)}`)}
-                {@const copies = farm.wantedOf(file)}
-                {@const folder = below(folderOf(file.path))}
-                <li
-                  class={[
-                    'flex flex-col gap-2 rounded-md border p-3',
-                    copies > 0 ? 'border-primary' : 'border-border',
-                  ]}
-                >
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="flex min-w-0 flex-col gap-1 pt-1">
-                      <p
-                        class="text-sm font-medium break-words"
-                        title={file.name}
-                      >
-                        {titleInName(file.name)}
-                      </p>
-                      {#if farm.model === '' || folderOf(file.path) !== farm.path}
-                        <p
-                          class="flex flex-wrap items-center gap-1 text-xs break-words text-muted-foreground"
-                        >
-                          {#if farm.model === ''}
-                            <Badge variant="outline" mono>{file.model}</Badge>
-                          {/if}
-                          {folder.replaceAll('/', ' / ')}
-                        </p>
-                      {/if}
-                    </div>
-                    <Button
-                      variant={copies > 0 ? 'default' : 'secondary'}
-                      class="min-h-11 shrink-0"
-                      disabled={farm.busy || copies === 0}
-                      aria-label={t('dispatch.pick.add_named', {
-                        name: file.name,
-                      })}
-                      onclick={() => void farm.preview(file)}
-                    >
-                      {t('dispatch.pick.add')}
-                    </Button>
-                  </div>
-                  <QuantityStepper
-                    value={copies}
-                    label={t('dispatch.pick.copies_of', { name: file.name })}
-                    max={MAX_COPIES}
+                <li class="flex">
+                  <!-- The whole card opens the file: quantity and printers
+                       come on the next screen. -->
+                  <Tile
+                    radius="md"
+                    class="w-full"
                     disabled={farm.busy}
-                    onchange={(value: number) => {
-                      farm.setWanted(file, value);
-                    }}
-                  />
-                  <!-- What the file is, along the bottom, spread over the width. -->
-                  <ul
-                    class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground"
+                    label={t('dispatch.pick.select_named', {
+                      name: file.name,
+                    })}
+                    onclick={() => void farm.pick(file)}
                   >
-                    {#each detailsOf(file) as part, at (at)}
-                      <li>{part}</li>
-                    {/each}
-                  </ul>
+                    <span class="flex w-full flex-col gap-2">
+                      {@render fileFacts(file, farm.model === '', true)}
+                    </span>
+                  </Tile>
                 </li>
               {/each}
             </ul>
@@ -668,30 +662,61 @@
     </Card>
   {/if}
 
-  {#if farm.step === 'preview'}
+  {#if farm.picked !== undefined}
+    {@const picked = farm.picked}
+    {@const plan = farm.pickedPlan}
     <Card>
       <CardHeader>
-        <CardTitle>{t('dispatch.plan.title')}</CardTitle>
+        <Button
+          variant="ghost"
+          class="min-h-11 w-fit"
+          onclick={() => {
+            farm.back();
+          }}
+        >
+          <span aria-hidden="true">‹</span>
+          {t('dispatch.plan.back')}
+        </Button>
       </CardHeader>
-      <CardContent class="flex flex-col gap-3">
-        {#each farm.plans as job (`${job.file.path}:${String(job.file.size)}`)}
-          <section class="flex flex-col gap-3">
-            <p class="text-sm font-medium break-words">
-              {t('dispatch.plan.summary', {
-                file: job.file.name,
-                now: job.plan.chosen.length,
-                wanted: job.quantity,
-              })}
-            </p>
+      <CardContent class="flex flex-col gap-4">
+        <div class="flex flex-col gap-2">
+          {@render fileFacts(picked.file, true, false)}
+        </div>
 
-            {#if job.plan.shortfall > 0}
+        <QuantityStepper
+          value={picked.quantity}
+          label={t('dispatch.pick.copies_of', { name: picked.file.name })}
+          max={MAX_COPIES}
+          disabled={farm.busy && plan !== undefined}
+          onchange={(value: number) => {
+            farm.setPicked(value);
+          }}
+        />
+
+        {#if plan === undefined}
+          {#if farm.fault === undefined}
+            <ListingSkeleton label={t('dispatch.plan.asking')} rows={3} />
+          {/if}
+        {:else}
+          <section class="flex flex-col gap-3">
+            <h3 class="text-sm font-medium">{t('dispatch.plan.title')}</h3>
+            {#if picked.quantity > 0}
+              <p class="text-sm break-words">
+                {t('dispatch.plan.summary', {
+                  now: plan.chosen.length,
+                  wanted: picked.quantity,
+                })}
+              </p>
+            {/if}
+
+            {#if plan.shortfall > 0}
               <Alert variant="info">
                 <AlertDescription>
                   {t(
-                    job.plan.shortfall === 1
+                    plan.shortfall === 1
                       ? 'dispatch.plan.waits_one'
                       : 'dispatch.plan.waits',
-                    { count: job.plan.shortfall },
+                    { count: plan.shortfall },
                   )}
                 </AlertDescription>
               </Alert>
@@ -700,7 +725,7 @@
             <ul class="flex flex-col">
               <!-- Every chosen printer is ready, so its print starts as soon
                    as it is added. -->
-              {#each job.plan.chosen as printer (printer.deviceId)}
+              {#each plan.chosen as printer (printer.deviceId)}
                 {@render planRow(
                   printer,
                   true,
@@ -708,7 +733,7 @@
                   t('dispatch.plan.starts_now'),
                 )}
               {/each}
-              {#each job.plan.spare as printer (printer.deviceId)}
+              {#each plan.spare as printer (printer.deviceId)}
                 {@render planRow(
                   printer,
                   true,
@@ -716,7 +741,7 @@
                   t('dispatch.plan.spare'),
                 )}
               {/each}
-              {#each job.plan.refused as row (row.candidate.deviceId)}
+              {#each plan.refused as row (row.candidate.deviceId)}
                 <!-- A printer that only waits to be ready is the one a person
                      can do something about, so it stands out. -->
                 {@render planRow(
@@ -728,25 +753,19 @@
               {/each}
             </ul>
           </section>
-        {/each}
+        {/if}
 
-        <div class="flex flex-wrap gap-2">
-          <Button disabled={farm.busy} onclick={() => void farm.submit()}>
-            {#if farm.busy}<Spinner size="sm" tone="inherit" />{/if}
-            {t('dispatch.plan.confirm', {
-              count: farm.plans.reduce((sum, job) => sum + job.quantity, 0),
-            })}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={farm.busy}
-            onclick={() => {
-              farm.back();
-            }}
-          >
-            {t('dispatch.plan.back')}
-          </Button>
-        </div>
+        <Button
+          class="min-h-11"
+          disabled={farm.busy || plan === undefined || picked.quantity === 0}
+          onclick={() => void farm.dispatch()}
+        >
+          {#if farm.busy && plan !== undefined}<Spinner
+              size="sm"
+              tone="inherit"
+            />{/if}
+          {t('dispatch.plan.confirm', { count: picked.quantity })}
+        </Button>
       </CardContent>
     </Card>
   {/if}

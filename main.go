@@ -26,7 +26,7 @@ import (
 // manifest's, and the host holds the two to each other.
 const (
 	name    = "dispatch"
-	release = extension.Version("0.5.0")
+	release = extension.Version("0.6.0")
 )
 
 // Settings is what an operator writes under this instance's config block.

@@ -31,17 +31,19 @@ job's quantity. A reservation nobody settles is given back after two minutes.
 
 ## One file at a time
 
-The person sets a quantity on a file's card and presses **Dispatch**
-there. The plan shown is for that one file. A quantity set on another card
-is kept until that file is added too. The page's state can still plan
-several files in one go, in the order they were asked for, with a printer an
-earlier file takes shown to a later one as **Already has a file waiting**.
-The page does not offer that today.
+The file list only lists. Tapping a file's card opens that one file: its
+quantity, which starts at one, and under it every printer with what the
+plan does with it. The printers are asked about the file once, when it is
+opened, and the plan is made again from those answers each time the
+quantity changes. **Dispatch** there adds the job. The page's state can
+still plan several files in one go, in the order they were asked for, with a
+printer an earlier file takes shown to a later one as **Already has a file
+waiting**. The page does not offer that.
 
 ## Rules
 
-- Nothing of a new job is queued until the person presses **Add to queue** on
-  the plan.
+- Nothing of a new job is queued until the person presses **Dispatch** on
+  the file's screen.
 - A copy goes **only to a printer that starts it at once**: the printer is
   free, nothing is in its Print queue and its bed is marked clear (Print
   queue's `ready`). Nothing is put behind a running print or onto a printer

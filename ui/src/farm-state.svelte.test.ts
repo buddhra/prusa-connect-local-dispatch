@@ -43,14 +43,14 @@ const opened = async (printers: FakePrinter[]) => {
 
 /** Asks for copies of the first file and adds the job. */
 const send = async (state: FarmState, quantity: number): Promise<void> => {
-  const file = state.tree?.files[0];
+  const file = state.shown.files[0];
   if (file === undefined) {
     throw new Error('the folder holds no file');
   }
 
-  state.setWanted(file, quantity);
-  await state.preview();
-  await state.submit();
+  await state.pick(file);
+  state.setPicked(quantity);
+  await state.dispatch();
 };
 
 const placed = (state: FarmState, at = 0): [string, string][] =>
@@ -337,6 +337,57 @@ describe('finding a file', () => {
 
     expect(state.search).toBe('');
     expect(state.deep).toBeUndefined();
+  });
+});
+
+describe('one opened file', () => {
+  it('opens with one copy and plans again as the quantity changes', async () => {
+    const { farm, state } = await opened(home());
+    const file = state.shown.files[0];
+    if (file === undefined) throw new Error('no file');
+
+    await state.pick(file);
+
+    expect(state.picked?.quantity).toBe(1);
+    expect(state.pickedPlan?.chosen.map((chosen) => chosen.name)).toEqual([
+      'MK4S1',
+    ]);
+    expect(state.pickedPlan?.spare.map((spare) => spare.name)).toEqual([
+      'MK4S2',
+    ]);
+
+    state.setPicked(5);
+
+    expect(state.pickedPlan?.chosen.map((chosen) => chosen.name)).toEqual([
+      'MK4S1',
+      'MK4S2',
+    ]);
+    expect(state.pickedPlan?.shortfall).toBe(3);
+    // Nothing is queued by looking.
+    expect(farm.added).toEqual([]);
+    expect(state.shared.jobs).toEqual([]);
+
+    state.back();
+
+    expect(state.picked).toBeUndefined();
+    expect(state.pickedPlan).toBeUndefined();
+  });
+
+  it('adds the job, closes the file and says what was sent', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 3);
+
+    expect(state.picked).toBeUndefined();
+    expect(farm.added).toHaveLength(2);
+    expect(state.submitted).toMatchObject({ jobs: 1, quantity: 3, sent: 2 });
+  });
+
+  it('does not dispatch a quantity of zero', async () => {
+    const { state } = await opened(home());
+    await send(state, 0);
+
+    expect(state.picked).toBeDefined();
+    expect(state.shared.jobs).toEqual([]);
   });
 });
 
