@@ -38,7 +38,6 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import FolderIcon from '@lucide/svelte/icons/folder';
   import RefreshIcon from '@lucide/svelte/icons/refresh-cw';
-  import SearchIcon from '@lucide/svelte/icons/search';
   import { onMount } from 'svelte';
 
   import { fleetOn } from './data/farm';
@@ -547,20 +546,12 @@
       <CardContent class="flex flex-col gap-3">
         <!-- Search first, then the printer types: both stay put on every
              folder, so a type is one tap away from anywhere. -->
-        <!-- The host's search box draws no magnifier, so one is laid over
-             its start; styles.css makes the room for it. -->
-        <div class="dispatch-search relative">
-          <SearchIcon
-            class="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <ListingSearch
-            value={farm.search}
-            onValue={(text: string) => void farm.find(text)}
-            label={searchLabel()}
-            placeholder={searchLabel()}
-          />
-        </div>
+        <ListingSearch
+          value={farm.search}
+          onValue={(text: string) => void farm.find(text)}
+          label={searchLabel()}
+          placeholder={searchLabel()}
+        />
 
         {#if farm.models.length > 0}
           <!-- The host's own toggle strip, so the picked type wears the
