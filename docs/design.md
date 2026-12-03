@@ -70,6 +70,10 @@ waiting**. The page does not offer that.
 - A job the Print queue refused, or that left a Print queue without
   printing, needs a printer again. A printer that refused a batch is not offered
   that batch again for ten minutes.
+- **A batch with nothing left to show leaves the list by itself.** That is a
+  cancelled batch once none of its jobs prints, and a batch whose every job
+  printed. A batch that ended with a failed job stays until a person removes
+  it or raises its quantity. An open page does the removing, on its pass.
 - **A failed or cancelled print is not sent again by itself.** It counts as one
   of the batch's jobs and shows as failed. Raise the quantity to print another.
 - The module never writes to or deletes from a drive.

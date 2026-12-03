@@ -607,7 +607,7 @@ describe('the shared queue', () => {
     ]);
   });
 
-  it('records a finished print and lets a finished job be removed', async () => {
+  it('takes a job off the list by itself once every copy printed', async () => {
     const { farm, state } = await opened(home());
     await send(state, 1);
     const entry = farm.printers[0]?.entries?.[0];
@@ -618,12 +618,61 @@ describe('the shared queue', () => {
     ];
     await state.pass();
 
+    expect(state.shared.jobs).toEqual([]);
+  });
+
+  it('keeps a job with a failed copy until a person removes it', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 1);
+    const entry = farm.printers[0]?.entries?.[0];
+    if (entry === undefined) throw new Error('no entry');
+    farm.printers[0]!.entries = [];
+    farm.printers[0]!.history = [
+      { ...entry, state: 'ended', outcome: 'failed' },
+    ];
+    await state.pass();
+
     const job = state.shared.jobs[0];
     if (job === undefined) throw new Error('no job');
-    expect(placed(state)).toEqual([['MK4S1', 'done']]);
+    expect(placed(state)).toEqual([['MK4S1', 'failed']]);
     expect(state.isFinished(job)).toBe(true);
+    expect(state.isSettled(job)).toBe(false);
 
     await state.remove(job);
+    expect(state.shared.jobs).toEqual([]);
+  });
+
+  it('takes a cancelled job off the list at once when none of it prints', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 5);
+    const job = state.shared.jobs[0];
+    if (job === undefined) throw new Error('no job');
+
+    await state.cancel(job);
+
+    expect(state.shared.jobs).toEqual([]);
+    expect(farm.printers[0]?.entries).toEqual([]);
+    expect(farm.printers[1]?.entries).toEqual([]);
+  });
+
+  it('takes a cancelled job off the list when its last print ends', async () => {
+    const { farm, state } = await opened(home());
+    await send(state, 2);
+    const entry = farm.printers[0]?.entries?.[0];
+    if (entry === undefined) throw new Error('no entry');
+    farm.printers[0]!.entries = [{ ...entry, state: 'printing' }];
+    const job = state.shared.jobs[0];
+    if (job === undefined) throw new Error('no job');
+
+    await state.cancel(job);
+    expect(state.shared.jobs.map((kept) => kept.state)).toEqual(['cancelled']);
+
+    farm.printers[0]!.entries = [];
+    farm.printers[0]!.history = [
+      { ...entry, state: 'ended', outcome: 'finished' },
+    ];
+    await state.pass();
+
     expect(state.shared.jobs).toEqual([]);
   });
 });

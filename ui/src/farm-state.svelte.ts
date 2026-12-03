@@ -338,6 +338,7 @@ export class FarmState {
       const done = await dispatch(this.#deps, this.printers);
       this.shared = done.queue;
       this.entries = done.entries;
+      await this.#clear();
 
       return done.sent;
     } catch (err) {
@@ -346,6 +347,21 @@ export class FarmState {
       return 0;
     } finally {
       this.#passing = false;
+    }
+  }
+
+  /**
+   * Takes the jobs that have nothing left to show off the list: a cancelled
+   * one, and one whose every copy printed. One with a failed copy stays, so
+   * the failure is seen.
+   */
+  async #clear(): Promise<void> {
+    for (const job of this.shared.jobs.filter((each) => this.isSettled(each))) {
+      try {
+        this.shared = await this.#shared.remove(job.id);
+      } catch {
+        // Another page removed it first. The next read shows the list as it is.
+      }
     }
   }
 
@@ -848,6 +864,18 @@ export class FarmState {
       isBlocked(this.entries.get(copy.entry_id ?? ''))
       ? 'blocked'
       : copy.state;
+  }
+
+  /**
+   * True when a finished job has nothing a person still needs to see: it was
+   * cancelled, or none of its copies failed.
+   */
+  isSettled(job: SharedJob): boolean {
+    return (
+      this.isFinished(job) &&
+      (job.state === 'cancelled' ||
+        !job.copies.some((copy) => copy.state === 'failed'))
+    );
   }
 
   /** True when a job has no copy left to print and none on a printer. */

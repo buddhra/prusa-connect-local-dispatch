@@ -83,7 +83,7 @@ Each batch shows its place, its counts, and its jobs with their printers.
 | serve a batch sooner or later | **Up** or **Down**. This changes which batch gets the next ready printer. Jobs already on printers stay |
 | print more or fewer | change the number beside the batch. It cannot go below the jobs that already have a printer |
 | stop a batch | **Cancel**. Its waiting jobs are taken off their printers. A job that is printing finishes |
-| tidy up | **Remove from list** on a finished or cancelled batch |
+| tidy up | nothing to do for most. A cancelled batch, and one whose every job printed, leave the list by themselves. A batch that ended with a failed job stays until you raise its number or press **Remove from list** |
 
 What a job shows:
 

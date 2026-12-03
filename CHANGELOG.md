@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.7
+
+- A cancelled batch leaves the list at once, or when its last printing job
+  ends. A batch whose every job printed leaves by itself too. A batch that
+  ended with a failed job stays, so the failure is seen.
+
 ## 0.7.6
 
 - On a phone a row of the queue gives its name and counts the full width,
