@@ -2,10 +2,10 @@
 
 A module for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect).
 It keeps **one farm queue that every operator shares**. An operator picks a
-print file that is already on the printers and sets a quantity, for one file
-or for several at once. Each printer that can take the file gets one copy at
-once, through Prusa's **Print queue** module (`simple-queue`). The copies no printer can take yet wait in
-the farm queue and go out as printers become free.
+print file that is already on the printers and sets a quantity. Each printer
+that can take the file gets one copy at once, through Prusa's **Print queue**
+module (`simple-queue`). The copies no printer can take yet wait in the farm
+queue and go out as printers become free.
 
 - Everyone sees the same queue and may reorder it, change a job's quantity,
   or cancel a job.
@@ -52,8 +52,8 @@ a server the Home Assistant integration manages.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.3.1",
-     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.3.1/dispatch-0.3.1.tar.gz",
+     "version": "0.4.0",
+     "from": "https://github.com/buddhra/prusa-connect-local-dispatch/releases/download/v0.4.0/dispatch-0.4.0.tar.gz",
      "sha256": "<the 64 hex digits>",
      "approve": true
    }
@@ -72,8 +72,8 @@ repository has to be public for this, or use way B.
    ```json
    {
      "module": "github.com/buddhra/prusa-connect-local-dispatch",
-     "version": "0.3.1",
-     "from": "/config/prusa_connect/dispatch-0.3.1.tar.gz",
+     "version": "0.4.0",
+     "from": "/config/prusa_connect/dispatch-0.4.0.tar.gz",
      "approve": true
    }
    ```
@@ -86,7 +86,7 @@ where the integration mounts `/config`.
 Where the `prusa-connect` binary can be run, the same install is:
 
 ```bash
-prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.3.1 -from dispatch-0.3.1.tar.gz -approve
+prusa-connect module add github.com/buddhra/prusa-connect-local-dispatch@0.4.0 -from dispatch-0.4.0.tar.gz -approve
 ```
 
 ### Update and remove

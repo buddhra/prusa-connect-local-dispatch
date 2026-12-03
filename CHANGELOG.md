@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0
+
+The page fits a phone, and a file is added from its own card.
+
+- Each file is a card: the name with a **Dispatch** button, then the
+  quantity, then along the bottom its version, print time, size and how
+  many printers hold it. Nothing scrolls sideways. On a wide screen the cards sit two or
+  three across.
+- The quantity is set on the card with -3, -1, +1 and +3, or typed into the
+  box, where a phone shows its number pad. The number is large and bold. A
+  step that would go below 0 is off, so -3 needs at least 3. The pop-up
+  picker is gone.
+- **Dispatch** is grey until the quantity is above 0. It previews the
+  plan for that one file. The list of several files and its combined preview
+  are gone.
+- The section is headed **Browse files**. It has the search box first, then
+  a button for each printer type and **All**. The printer type selector is
+  gone. The page opens on the type you looked at last.
+- Search covers the folder on screen and every folder below it. Under
+  **All** it covers every printer type, and each file found says its type.
+  A file found further down says which folder it is in.
+- The folder path is a row of links, starting with the printer type, as on
+  the server's own Files page. **Refresh** has the printers read their files
+  again.
+- The search box, the type buttons, the folder path, the loading and empty
+  states and the status chips are the server's own components, so the page
+  looks like the rest of Prusa Connect.
+- Folders are full-width rows.
+- The plan and the copies of a job are stacked rows instead of tables.
+
 ## 0.3.1
 
 - The six step buttons of the quantity picker sit in one row. In 0.3.0 they

@@ -13,9 +13,11 @@ import {
   codeOf,
   DEFAULT_WAITS,
   type FarmFile,
+  type FarmFolder,
   type FleetApi,
   type Printer,
   readCandidates,
+  readDeep,
   readTree,
   type Tree,
   type Waits,
@@ -50,7 +52,37 @@ export interface FarmOptions {
   readonly waits?: Waits;
   /** Now, in milliseconds. */
   readonly now?: () => number;
+  readonly remembered?: Remembered;
 }
+
+/** One folder of the way from the top of a printer type to the folder on screen. */
+export interface Crumb {
+  readonly name: string;
+  readonly path: string;
+}
+
+/** A file on screen: the file, the printer type it is for, and how many printers of that type were asked. */
+export interface ShownFile extends FarmFile {
+  readonly model: string;
+  readonly asked: number;
+}
+
+/** What the list shows: a folder, or what a search found. */
+export interface Shown {
+  readonly folders: readonly FarmFolder[];
+  readonly files: readonly ShownFile[];
+  /** The names of the printers that did not answer. */
+  readonly silent: readonly string[];
+}
+
+/** Keeps the printer type the person looked at last, between visits. */
+export interface Remembered {
+  get(): string | undefined;
+  set(model: string): void;
+}
+
+/** A file as the person points at it: with its printer type when it was found by a search over every type. */
+type Pointed = Pick<FarmFile, 'path' | 'size'> & { readonly model?: string };
 
 /** Where the person is: picking files, or reading the plan. */
 export type Step = 'pick' | 'preview';
@@ -72,8 +104,12 @@ export interface PlannedJob extends Wanted {
 /** The most copies of one file a person may ask for at once. */
 export const MAX_COPIES = 999;
 
-const keyOf = (file: Pick<FarmFile, 'path' | 'size'>): string =>
-  `${file.path}:${String(file.size)}`;
+const keyOf = (model: string, file: Pick<FarmFile, 'path' | 'size'>): string =>
+  `${model}:${file.path}:${String(file.size)}`;
+
+const itemKey = (item: Wanted): string => keyOf(item.model, item.file);
+
+const NOTHING: Shown = { folders: [], files: [], silent: [] };
 
 /** What the last submit did, for the page to say. */
 export interface Submitted {
@@ -97,13 +133,20 @@ export class FarmState {
   readonly #waits: Waits;
   readonly #deps: DispatchDeps;
   #passing = false;
+  #crawl: AbortController | undefined;
+  readonly #remembered: Remembered | undefined;
 
   printers = $state<Printer[]>([]);
+  /** The printer type on screen. Empty for every type, where files are found by search alone. */
   model = $state('');
   tag = $state('');
   path = $state(ROOT);
   tree = $state<Tree | undefined>(undefined);
   search = $state('');
+  /** The folder on screen with every folder below it, read for a search. */
+  deep = $state.raw<Shown | undefined>(undefined);
+  /** True while the folders below the one on screen are read for a search. */
+  searching = $state(false);
   /** The files the person wants copies of, in the order they were asked for. It outlives a change of folder. */
   basket = $state.raw<readonly Wanted[]>([]);
   /** The plans on screen, one for each wanted file, in the order they were asked for. */
@@ -123,6 +166,7 @@ export class FarmState {
     this.#queues = options.queues;
     this.#shared = options.shared;
     this.#waits = options.waits ?? DEFAULT_WAITS;
+    this.#remembered = options.remembered;
     this.#deps = {
       fleet: options.fleet,
       queues: options.queues,
@@ -142,29 +186,50 @@ export class FarmState {
   readonly inScope = $derived(scopeOf(this.printers, this.tag));
 
   /** The printers whose files the tree is read from. */
-  readonly browsed = $derived(
-    this.inScope.filter(
+  readonly browsed = $derived(this.#holders(this.model));
+
+  /** The connected printers of one type that a plan may reach. */
+  #holders(model: string): Printer[] {
+    return this.inScope.filter(
       (printer) =>
-        printer.model === this.model &&
+        printer.model === model &&
         printer.connected &&
         !isExcluded(printer.tags),
-    ),
-  );
+    );
+  }
 
-  /** The folder on screen, narrowed by the search. */
-  readonly shown = $derived.by(() => {
+  /**
+   * The folder on screen. With a search, the files and folders of that name
+   * in it and in every folder below it, once those are read. With every
+   * printer type on screen there is no folder, and only a search shows files.
+   */
+  readonly shown = $derived.by((): Shown => {
     const needle = this.search.trim().toLowerCase();
-    const tree = this.tree ?? { folders: [], files: [], asked: 0, silent: [] };
+    const tree = this.tree;
+    const here: Shown =
+      tree === undefined
+        ? NOTHING
+        : {
+            folders: tree.folders,
+            files: tree.files.map((file) => ({
+              ...file,
+              model: this.model,
+              asked: tree.asked,
+            })),
+            silent: tree.silent,
+          };
     if (needle === '') {
-      return tree;
+      return here;
     }
 
+    const found = this.deep ?? here;
+
     return {
-      ...tree,
-      folders: tree.folders.filter((folder) =>
+      ...found,
+      folders: found.folders.filter((folder) =>
         folder.name.toLowerCase().includes(needle),
       ),
-      files: tree.files.filter((file) =>
+      files: found.files.filter((file) =>
         file.name.toLowerCase().includes(needle),
       ),
     };
@@ -175,15 +240,22 @@ export class FarmState {
     this.basket.reduce((sum, item) => sum + item.quantity, 0),
   );
 
-  /** The folders from the top of the tree to the one on screen. */
-  readonly trail = $derived.by(() => {
+  /** The folders from the top of the printer type down to the one on screen. The top itself is not one. */
+  readonly trail = $derived.by((): Crumb[] => {
     const parts = this.path.split('/');
 
-    return parts.map((name, index) => ({
+    return parts.slice(1).map((name, index) => ({
       name,
-      path: parts.slice(0, index + 1).join('/'),
+      path: parts.slice(0, index + 2).join('/'),
     }));
   });
+
+  /** The folder above the one on screen, or nothing at the top. */
+  readonly parent = $derived(
+    this.path.includes('/')
+      ? this.path.slice(0, this.path.lastIndexOf('/'))
+      : undefined,
+  );
 
   async #guard(work: () => Promise<void>): Promise<void> {
     this.busy = true;
@@ -201,8 +273,12 @@ export class FarmState {
   async load(): Promise<void> {
     await this.#guard(async () => {
       this.printers = await this.#fleet.printers();
-      if (!this.models.some((entry) => entry.model === this.model)) {
-        this.model = this.models[0]?.model ?? '';
+      // The page opens on the type the person looked at last, or the first.
+      const known = (model: string | undefined): model is string =>
+        this.models.some((entry) => entry.model === model);
+      if (!known(this.model)) {
+        const last = this.#remembered?.get();
+        this.model = known(last) ? last : (this.models[0]?.model ?? '');
       }
 
       await this.#read(false);
@@ -211,6 +287,12 @@ export class FarmState {
   }
 
   async #read(refresh: boolean): Promise<void> {
+    if (this.model === '') {
+      this.tree = undefined;
+
+      return;
+    }
+
     this.tree = await readTree(
       this.#fleet,
       this.browsed,
@@ -247,11 +329,18 @@ export class FarmState {
     }
   }
 
-  /** Shows another printer type, from the top of its tree. */
+  /** Shows another printer type, from the top of its tree. Empty shows every type. */
   async setModel(model: string): Promise<void> {
     this.model = model;
     this.tag = '';
+    if (model !== '') {
+      this.#remembered?.set(model);
+    }
+
+    // What was typed is kept, and is looked for under the new type.
+    const search = this.search;
     await this.open(ROOT);
+    await this.find(search);
   }
 
   async setTag(tag: string): Promise<void> {
@@ -261,42 +350,139 @@ export class FarmState {
 
   /** Opens a folder. */
   async open(path: string): Promise<void> {
+    this.#forget();
     this.path = path;
     this.search = '';
     this.tree = undefined;
     await this.#guard(() => this.#read(false));
   }
 
-  /** Has every printer read the folder on screen again. */
+  /**
+   * Has every printer read the folder on screen again, and the folders below
+   * it when a search is on screen. With every type on screen, reads the
+   * fleet again.
+   */
   async reread(): Promise<void> {
-    await this.#guard(() => this.#read(true));
+    this.#forget();
+    await this.#guard(async () => {
+      if (this.model === '') {
+        this.printers = await this.#fleet.printers();
+
+        return;
+      }
+
+      await this.#read(true);
+    });
+    await this.#deepen(true);
+  }
+
+  /** Drops what a search read, and stops one that still reads. */
+  #forget(): void {
+    this.#crawl?.abort();
+    this.#crawl = undefined;
+    this.deep = undefined;
+    this.searching = false;
+  }
+
+  /**
+   * Narrows the list to the files and folders of a name, in the folder on
+   * screen and in every folder below it. With every printer type on screen,
+   * it looks through the whole tree of each type. The folders below are read once,
+   * at the first search, and kept until another folder is opened.
+   */
+  async find(text: string): Promise<void> {
+    this.search = text;
+    await this.#deepen(false);
+  }
+
+  async #deepen(refresh: boolean): Promise<void> {
+    if (
+      this.search.trim() === '' ||
+      this.deep !== undefined ||
+      this.#crawl !== undefined
+    ) {
+      return;
+    }
+
+    const crawl = new AbortController();
+    this.#crawl = crawl;
+    this.searching = true;
+    try {
+      const every = this.model === '';
+      const models = every
+        ? this.models.map((entry) => entry.model)
+        : [this.model];
+      const folders: FarmFolder[] = [];
+      const files: ShownFile[] = [];
+      const silent: string[] = [];
+
+      for (const model of models) {
+        const tree = await readDeep(
+          this.#fleet,
+          this.#holders(model),
+          every ? ROOT : this.path,
+          refresh,
+          this.#waits,
+          crawl.signal,
+        );
+
+        files.push(
+          ...tree.files.map((file) => ({ ...file, model, asked: tree.asked })),
+        );
+        silent.push(...tree.silent);
+        // A folder belongs to one type's tree, so none is offered across types.
+        if (!every) {
+          folders.push(...tree.folders);
+        }
+      }
+
+      if (this.#crawl === crawl) {
+        this.deep = { folders, files, silent };
+      }
+    } catch (err) {
+      if (this.#crawl === crawl) {
+        this.fault = codeOf(err);
+      }
+    } finally {
+      if (this.#crawl === crawl) {
+        this.#crawl = undefined;
+        this.searching = false;
+      }
+    }
+  }
+
+  #key(file: Pointed): string {
+    return keyOf(file.model ?? this.model, file);
   }
 
   /** How many copies of a file the person wants. Zero when it was not asked for. */
-  wantedOf(file: Pick<FarmFile, 'path' | 'size'>): number {
-    const key = keyOf(file);
+  wantedOf(file: Pointed): number {
+    const key = this.#key(file);
 
-    return this.basket.find((item) => keyOf(item.file) === key)?.quantity ?? 0;
+    return this.basket.find((item) => itemKey(item) === key)?.quantity ?? 0;
   }
 
   /**
    * Sets how many copies of a file the person wants, under the printer type
    * and the tag on screen. Zero takes the file out. Nothing is queued.
    */
-  setWanted(file: FarmFile, quantity: number): void {
+  setWanted(
+    file: FarmFile & { readonly model?: string },
+    quantity: number,
+  ): void {
     const copies = Number.isFinite(quantity)
       ? Math.min(MAX_COPIES, Math.max(0, Math.floor(quantity)))
       : 0;
-    const key = keyOf(file);
+    const key = this.#key(file);
     const item: Wanted = {
       file,
       quantity: copies,
-      model: this.model,
+      model: file.model ?? this.model,
       tag: this.tag,
     };
-    const held = this.basket.some((other) => keyOf(other.file) === key);
+    const held = this.basket.some((other) => itemKey(other) === key);
     const next = held
-      ? this.basket.map((other) => (keyOf(other.file) === key ? item : other))
+      ? this.basket.map((other) => (itemKey(other) === key ? item : other))
       : [...this.basket, item];
 
     this.basket = next.filter((other) => other.quantity > 0);
@@ -304,7 +490,7 @@ export class FarmState {
   }
 
   /** Adds to, or takes from, the copies wanted of a file. */
-  bump(file: FarmFile, by: number): void {
+  bump(file: FarmFile & { readonly model?: string }, by: number): void {
     this.setWanted(file, this.wantedOf(file) + by);
   }
 
@@ -318,11 +504,16 @@ export class FarmState {
   /**
    * Shows who would get a copy at once, file by file in the order they were
    * asked for. The jobs already in the queue are served first, and a printer
-   * an earlier file of this plan takes is not offered to a later one. Nothing
+   * an earlier file of this plan takes is not offered to a later one. Given
+   * one file, only that file is planned and the others stay wanted. Nothing
    * is queued.
    */
-  async preview(): Promise<void> {
-    const items = this.basket;
+  async preview(only?: Pointed): Promise<void> {
+    const key = only === undefined ? undefined : this.#key(only);
+    const items =
+      key === undefined
+        ? this.basket
+        : this.basket.filter((item) => itemKey(item) === key);
     if (items.length === 0) {
       return;
     }
@@ -396,10 +587,8 @@ export class FarmState {
       return;
     }
 
-    const gone = added.map((item) => keyOf(item.file));
-    this.basket = this.basket.filter(
-      (item) => !gone.includes(keyOf(item.file)),
-    );
+    const gone = added.map(itemKey);
+    this.basket = this.basket.filter((item) => !gone.includes(itemKey(item)));
     // The fault of a refused add is kept for the page to show.
     const fault = this.fault;
     const sent = await this.pass();

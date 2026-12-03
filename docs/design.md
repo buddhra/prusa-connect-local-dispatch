@@ -29,13 +29,14 @@ The reservation is what makes two pages safe: the process refuses a second
 copy for a printer that holds one that has not started, and a copy beyond a
 job's quantity. A reservation nobody settles is given back after two minutes.
 
-## Several files at once
+## One file at a time
 
-The person sets a quantity on as many files as they like and previews one
-plan. The files are planned in the order they were asked for. A printer an
-earlier file of the plan takes is shown to a later file as **Already has a
-file waiting**, so the preview is what the queue then does. Each file becomes
-its own job, added in that order.
+The person sets a quantity on a file's card and presses **Dispatch**
+there. The plan shown is for that one file. A quantity set on another card
+is kept until that file is added too. The page's state can still plan
+several files in one go, in the order they were asked for, with a printer an
+earlier file takes shown to a later one as **Already has a file waiting**.
+The page does not offer that today.
 
 ## Rules
 
@@ -112,10 +113,15 @@ Answered by Matthew:
   keeps the entry at the head with `send_failed`. The farm queue shows the
   copy as Blocked, with a button that takes it off that printer. The copy
   then goes to another printer.
-- **Search covers the folder on screen**, not the whole tree.
+- **Search reads every folder below the one on screen**, one request for
+  each folder and printer, because the server has no listing of a whole
+  tree. It is read once, at the first search in a folder, and stops at 500
+  folders. Under **All** it does this for every
+  printer type in turn.
 - **A ready printer starts at once.** Adding a file to a printer whose bed is
   marked clear and whose queue is empty starts the print. The plan marks these
-  printers "Starts at once".
+  printers "Print now". Every other printer that is given a print says
+  "Print when ready".
 - **Print queue's history is short** (10 prints per printer by default). If no
   page is open while a copy prints and ten more prints end on that printer,
   the result is no longer readable and the copy shows as failed.

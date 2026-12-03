@@ -179,6 +179,36 @@ describe('adding a job', () => {
     });
   });
 
+  it('plans and adds one file alone, and keeps what else is wanted', async () => {
+    const other = 'usb/1-Assemblies/2-Rivian/Clip_45m.bgcode';
+    const printers = home();
+    for (const held of printers.slice(0, 2)) {
+      held.files = { ...held.files, [other]: 2048 };
+    }
+    const { farm, state } = await opened(printers);
+    const [bracket, clip] = state.tree?.files ?? [];
+    if (bracket === undefined || clip === undefined)
+      throw new Error('no files');
+
+    state.setWanted(bracket, 1);
+    state.setWanted(clip, 2);
+    await state.preview(clip);
+
+    expect(state.plans.map((job) => job.file.name)).toEqual([
+      'Clip_45m.bgcode',
+    ]);
+
+    await state.submit();
+
+    expect(farm.added.map((add) => add.path)).toEqual([other, other]);
+    expect(state.shared.jobs.map((job) => job.name)).toEqual([
+      'Clip_45m.bgcode',
+    ]);
+    expect(state.basket.map((item) => [item.file.name, item.quantity])).toEqual(
+      [['Bracket_MK3.2_1h25m.bgcode', 1]],
+    );
+  });
+
   it('sends only requests that read, add to a queue or remove from one', async () => {
     const { farm, state } = await opened(home());
     await send(state, 2);
@@ -212,6 +242,101 @@ describe('adding a job', () => {
     expect(state.tree?.files[0]?.holders).toEqual(['id-MK4S1']);
     await send(state, 2);
     expect(farm.added.map((add) => add.printer)).toEqual(['MK4S1']);
+  });
+});
+
+describe('finding a file', () => {
+  it('opens on the first printer type, or the one looked at last', async () => {
+    const farm = fakeFarm(home());
+    let kept: string | undefined;
+    const options = {
+      fleet: farm.fleet,
+      queues: farm.queues,
+      shared: fakeShared(() => 0),
+      waits: WAITS,
+      remembered: {
+        get: () => kept,
+        set: (model: string) => {
+          kept = model;
+        },
+      },
+    };
+    const state = new FarmState(options);
+    await state.load();
+
+    expect(state.model).toBe('MK4S');
+    expect(state.trail).toEqual([]);
+    expect(state.parent).toBeUndefined();
+
+    await state.setModel('XL');
+    await state.open('usb/1-Assemblies');
+
+    expect(state.trail).toEqual([
+      { name: '1-Assemblies', path: 'usb/1-Assemblies' },
+    ]);
+    expect(state.parent).toBe('usb');
+
+    const again = new FarmState(options);
+    await again.load();
+
+    expect(again.model).toBe('XL');
+  });
+
+  it('finds a file under every printer type at once, each with its type', async () => {
+    const { state } = await opened(home());
+    await state.setModel('');
+
+    expect(state.tree).toBeUndefined();
+    expect(state.shown.files).toEqual([]);
+
+    await state.find('h');
+
+    expect(
+      state.shown.files.map((file) => [file.model, file.path, file.asked]),
+    ).toEqual([
+      ['MK4S', FILE, 2],
+      ['XL', 'usb/1-Assemblies/other_2h.bgcode', 1],
+    ]);
+    expect(state.shown.folders).toEqual([]);
+
+    const other = state.shown.files[1];
+    if (other === undefined) throw new Error('no file');
+    state.setWanted(other, 1);
+
+    expect(state.wantedOf(other)).toBe(1);
+    expect(state.basket[0]?.model).toBe('XL');
+
+    await state.preview(other);
+
+    expect(state.plans[0]?.plan.chosen.map((chosen) => chosen.name)).toEqual([
+      'XL',
+    ]);
+  });
+
+  it('searches the folder on screen and every folder below it', async () => {
+    const { state } = await opened(home());
+    await state.open('usb');
+
+    expect(state.shown.files).toEqual([]);
+
+    await state.find('bracket');
+
+    expect(state.searching).toBe(false);
+    expect(state.shown.files.map((file) => file.path)).toEqual([FILE]);
+    expect(state.shown.files[0]?.holders).toEqual(['id-MK4S1', 'id-MK4S2']);
+
+    await state.find('rivian');
+
+    expect(state.shown.files).toEqual([]);
+    expect(state.shown.folders.map((folder) => folder.path)).toEqual([
+      'usb/1-Assemblies/2-Rivian',
+    ]);
+
+    // Opening a folder ends the search.
+    await state.open('usb/1-Assemblies');
+
+    expect(state.search).toBe('');
+    expect(state.deep).toBeUndefined();
   });
 });
 

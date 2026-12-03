@@ -274,6 +274,67 @@ export const readTree = async (
   };
 };
 
+/** The most folders one search reads, so a tree that loops cannot run for ever. */
+export const DEEP_LIMIT = 500;
+
+/**
+ * A folder and every folder below it as one list: each file wherever it
+ * lies, and each folder below the first. The server has no listing of a whole
+ * tree, so every folder is asked of every printer in turn.
+ */
+export const readDeep = async (
+  fleet: FleetApi,
+  printers: readonly Printer[],
+  path: string,
+  refresh: boolean,
+  waits: Waits = DEFAULT_WAITS,
+  signal?: AbortSignal,
+): Promise<Tree> => {
+  const folders: FarmFolder[] = [];
+  const files: FarmFile[] = [];
+  const silent: string[] = [];
+  const seen = [path];
+
+  let read = 0;
+
+  for (const folder of seen) {
+    if (read >= DEEP_LIMIT) {
+      break;
+    }
+
+    read += 1;
+    const tree = await readTree(
+      fleet,
+      printers,
+      folder,
+      refresh,
+      waits,
+      signal,
+    );
+
+    files.push(...tree.files);
+    for (const name of tree.silent) {
+      if (!silent.includes(name)) {
+        silent.push(name);
+      }
+    }
+
+    for (const folder of tree.folders) {
+      if (!seen.includes(folder.path)) {
+        seen.push(folder.path);
+        folders.push(folder);
+      }
+    }
+  }
+
+  return {
+    folders: folders.sort((a, b) => byName(a.name, b.name)),
+    files: files.sort((a, b) => byName(a.name, b.name) || a.size - b.size),
+    asked: printers.length,
+    silent: silent.sort(byName),
+  };
+};
+
 /**
  * Whether a refused read says the path is not there. The simulator answers
  * FILE_NOT_FOUND and a real MK4S answers "File not found", so the reason is
