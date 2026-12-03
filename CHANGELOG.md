@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The release archive holds Prusa Connect's licence as
+  `LICENSE.prusa-connect`, since the binaries and the bundle hold its code.
+- The copyright holder is Matthew Budraitis.
+
 ## 0.7.7
 
 - A cancelled batch leaves the list at once, or when its last printing job

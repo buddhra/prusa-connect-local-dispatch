@@ -176,6 +176,15 @@ that has a checkout and upload the two files by hand.
 
 ## Licence
 
-MIT. Prusa Connect itself and Print queue are Prusa Research's, under their
-own licence. This repository copies none of their code: the Print queue routes
-are called through a small wrapper written here.
+The source in this repository is MIT, see [LICENSE](LICENSE). It holds none
+of Prusa's code: the Print queue routes are called through a small wrapper
+written here.
+
+A release archive is another matter. It is built against Prusa Connect, so
+it also holds code of Prusa Research: the Go binaries are compiled with the
+Prusa Connect SDK, and the page's bundle has Prusa's component library
+compiled in. That code stays under Prusa Connect's own licence, the Open
+Community License v1.1 with its Micro Business, Software Specific Use and
+Software Attribution add-ons. Its text is in the archive as
+`LICENSE.prusa-connect`, beside this module's `LICENSE`. Prusa Connect itself
+and Print queue are Prusa Research's, under that same licence.

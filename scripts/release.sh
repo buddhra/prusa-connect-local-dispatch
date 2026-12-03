@@ -41,6 +41,9 @@ rm -rf "$OUT"
 mkdir -p "$STAGE"
 cp -R dist/. "$STAGE"/
 cp "$HERE/LICENSE" "$STAGE/LICENSE"
+# The binaries and the bundle hold code of Prusa Connect, which stays under
+# its own licence. Its text goes in beside this module's.
+cp "$HERE/.prusa-connect/LICENSE" "$STAGE/LICENSE.prusa-connect"
 cd "$HERE"
 for platform in linux_amd64 linux_arm64; do
 	CGO_ENABLED=0 GOOS=${platform%%_*} GOARCH=${platform#*_} \

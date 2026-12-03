@@ -1,0 +1,9 @@
+# Keeps the pinned GitHub Actions current. The page's packages and the Go
+# module are not listed: both build against the Prusa Connect checkout that
+# scripts/setup-checkout.sh fetches, which Dependabot cannot resolve.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
