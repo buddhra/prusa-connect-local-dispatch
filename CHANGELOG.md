@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.8
 
 - The release archive holds Prusa Connect's licence as
   `LICENSE.prusa-connect`, since the binaries and the bundle hold its code.
