@@ -41,14 +41,14 @@ printers hold two versions: wait for the sync to finish.
 
 The list gives way to the one file you tapped. Nothing is sent yet.
 
-1. Set **Quantity** with **+1** and **+3**, take away with **-1** and
-   **-3**, or tap the number and type it. A phone shows its number pad. It
+1. Set **Quantity** with **+1**, **+2** and **+3**, take away with **-1**,
+   **-2** and **-3**, or tap the number and type it. A phone shows its number pad. It
    starts at 0.
 2. Read **Printers**. It lists the printers of the file's type, and changes
    as you change the quantity. Printers of another type cannot print the
    file and are not listed. Under each name is the filament the printer
    says it has loaded.
-3. Press **Dispatch** and the number to add the job. **Back to files**
+3. Press **Dispatch**, right under the quantity, to add the job. It is grey until you set a quantity. **Back to files**
    leaves without adding anything.
 
 What a printer shows:

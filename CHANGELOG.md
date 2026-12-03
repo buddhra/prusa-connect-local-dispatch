@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.2
+
+- On a file's screen the **Dispatch** button sits right under the quantity,
+  above the printers, so a long printer list never has to be scrolled to
+  reach it. It is as wide as the quantity row, says only "Dispatch", and
+  is a grey button until a quantity is set.
+- The quantity has **-2** and **+2** steps as well.
+- Icons, the same set Prusa Connect draws: a folder on each folder row with
+  an arrow at its end, an arrow on **Back to files**, and a refresh icon on
+  **Refresh**. The module now carries the icon package itself
+  (`@lucide/svelte` 1.58.0, the version the component library uses).
+
 ## 0.7.1
 
 - An opened file follows its printers: a printer marked ready shows as

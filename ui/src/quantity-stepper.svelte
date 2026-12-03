@@ -1,11 +1,14 @@
 <script lang="ts">
   import { Button, Input } from '@prusa/connect-ui/primitives';
+  import type { Snippet } from 'svelte';
 
   import { heldHost } from './host';
 
   // A count set in place: its name above, the count in a box in the middle,
-  // and steps on either side that take 3 or 1 off or add 1 or 3. A step
-  // that would pass a limit is off. The box is a
+  // and steps on either side that take 3, 2 or 1 off or add 1, 2 or 3. A
+  // step that would pass a limit is off. What the page puts inside it, such
+  // as the button that acts on the count, is drawn under the row at the
+  // row's own width. The box is a
   // number field, so a phone opens its number pad for it. It holds nothing
   // itself: the page keeps the count and is told each change.
   interface Props {
@@ -16,14 +19,23 @@
     max: number;
     disabled?: boolean;
     onchange: (value: number) => void;
+    /** Drawn under the steps, as wide as they are. */
+    children?: Snippet;
   }
 
-  const { value, label, max, disabled = false, onchange }: Props = $props();
+  const {
+    value,
+    label,
+    max,
+    disabled = false,
+    onchange,
+    children,
+  }: Props = $props();
 
   const t = heldHost().t;
 
-  const DOWN = [3, 1] as const;
-  const UP = [1, 3] as const;
+  const DOWN = [3, 2, 1] as const;
+  const UP = [1, 2, 3] as const;
 
   type InputEvent = Event & { currentTarget: HTMLInputElement };
 
@@ -32,14 +44,17 @@
   };
 </script>
 
-<div class="flex flex-col items-center gap-1">
+<!-- Three steps, the count, three steps, sharing the width. On a phone the
+     six steps would leave the count no room, so it gets a row of its own
+     above them. -->
+<div class="mx-auto flex w-full max-w-md flex-col items-center gap-1">
   <span class="text-xs text-muted-foreground">{t('dispatch.col.quantity')}</span
   >
-  <div class="flex items-center justify-center gap-1">
+  <div class="grid w-full grid-cols-6 gap-1 sm:grid-cols-8">
     {#each DOWN as by (by)}
       <Button
         variant="secondary"
-        class="min-h-11 min-w-11 tabular-nums"
+        class="min-h-11 min-w-0 px-0 tabular-nums"
         disabled={disabled || value < by}
         aria-label={t('dispatch.step.less', { count: by, name: label })}
         onclick={() => {
@@ -49,7 +64,7 @@
         -{by}
       </Button>
     {/each}
-    <div class="w-16">
+    <div class="order-first col-span-6 sm:order-none sm:col-span-2">
       <Input
         type="number"
         inputmode="numeric"
@@ -86,7 +101,7 @@
     {#each UP as by (by)}
       <Button
         variant="secondary"
-        class="min-h-11 min-w-11 tabular-nums"
+        class="min-h-11 min-w-0 px-0 tabular-nums"
         disabled={disabled || value + by > max}
         aria-label={t('dispatch.step.more', { count: by, name: label })}
         onclick={() => {
@@ -97,4 +112,7 @@
       </Button>
     {/each}
   </div>
+  {#if children}
+    <div class="mt-1 w-full">{@render children()}</div>
+  {/if}
 </div>

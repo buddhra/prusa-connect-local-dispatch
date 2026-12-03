@@ -34,6 +34,10 @@
     type PrinterStateTone,
     printerStateOf,
   } from '@prusa/connect-ui/domain';
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import FolderIcon from '@lucide/svelte/icons/folder';
+  import RefreshIcon from '@lucide/svelte/icons/refresh-cw';
   import { onMount } from 'svelte';
 
   import { fleetOn } from './data/farm';
@@ -534,6 +538,7 @@
             aria-label={t('dispatch.pick.reread_named')}
             onclick={() => void farm.reread()}
           >
+            <RefreshIcon class="size-4" aria-hidden="true" />
             {t('dispatch.pick.reread')}
           </Button>
         </div>
@@ -684,14 +689,17 @@
                       <span
                         class="flex w-full items-center justify-between gap-2"
                       >
-                        <span class="min-w-0 truncate"
-                          >{t('dispatch.pick.folder', {
-                            name: folder.name,
-                          })}</span
-                        >
-                        <span aria-hidden="true" class="text-muted-foreground"
-                          >›</span
-                        >
+                        <span class="flex min-w-0 items-center gap-2">
+                          <FolderIcon
+                            class="size-4 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span class="min-w-0 truncate">{folder.name}</span>
+                        </span>
+                        <ChevronRightIcon
+                          class="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
                       </span>
                     </Button>
                   </li>
@@ -737,7 +745,7 @@
             farm.back();
           }}
         >
-          <span aria-hidden="true">‹</span>
+          <ChevronLeftIcon class="size-4" aria-hidden="true" />
           {t('dispatch.plan.back')}
         </Button>
       </CardHeader>
@@ -754,7 +762,24 @@
           onchange={(value: number) => {
             farm.setPicked(value);
           }}
-        />
+        >
+          <!-- Above the printers, so a long list never has to be scrolled to
+               reach it. Grey until there is a quantity to send. -->
+          <Button
+            class="min-h-11 w-full"
+            variant={picked.quantity === 0 || plan === undefined
+              ? 'secondary'
+              : 'default'}
+            disabled={farm.busy || plan === undefined || picked.quantity === 0}
+            onclick={() => void farm.dispatch()}
+          >
+            {#if farm.busy && plan !== undefined}<Spinner
+                size="sm"
+                tone="inherit"
+              />{/if}
+            {t('dispatch.plan.confirm')}
+          </Button>
+        </QuantityStepper>
 
         {#if plan === undefined}
           {#if farm.fault === undefined}
@@ -817,18 +842,6 @@
             </ul>
           </section>
         {/if}
-
-        <Button
-          class="min-h-11"
-          disabled={farm.busy || plan === undefined || picked.quantity === 0}
-          onclick={() => void farm.dispatch()}
-        >
-          {#if farm.busy && plan !== undefined}<Spinner
-              size="sm"
-              tone="inherit"
-            />{/if}
-          {t('dispatch.plan.confirm', { count: picked.quantity })}
-        </Button>
       </CardContent>
     </Card>
   {/if}

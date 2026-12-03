@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "dispatch",
-    "version": "0.7.1",
+    "version": "0.7.2",
     "description": "The shared queue of farm jobs. Every path is relative to the mount the host assigns, and the host serves this document rebased under it at <mount>/openapi.json. A refusal is a problem document whose code is one of faults.go."
   },
   "paths": {
